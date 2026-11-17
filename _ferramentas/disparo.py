@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Parte mecânica do disparo (substitui addm.py + write.py).
+
+  add    <disparo>            lê linhas do stdin e acumula no rascunho do disparo:
+                              id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC]
+  fechar <disparo> <Responsável> <Nicho> <Pasta> <pedidos> <lotes> <créditos> <saldo> [--simular] [--cortar]
+                              valida e escreve os 3 CSVs (planilha do disparo, mestre de bloqueadas, ledger)
+
+Regras impostas aqui (CLAUDE.md):
+  - telefone só +55 (fora do Brasil não entra e a empresa não é bloqueada);
+  - cargo classificado por cargos.py: ENTRA passa; NUNCA é recusado; PERGUNTA/TALVEZ só com
+    confirmação do usuário (flag --cargos-ok no `add`);
+  - duplicidade por domínio e por nome normalizado (mesma regra do filtrar_bloqueados.py);
+  - saldo tem que ser um número real (nunca N/D);
+  - se sobrar mais lead que o pedido, para e avisa (use --cortar só se o usuário mandar descartar o excesso);
+  - nada é gravado se alguma validação falhar.
+"""
+import csv
+import datetime
+import json
+import os
+import re
+import sys
+import unicodedata
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+RAIZ = os.path.dirname(AQUI)
+RASC = os.path.join(AQUI, "rascunho")
+MESTRE = os.path.join(RAIZ, "_global_empresas_bloqueadas.csv")
+LEDGER = os.path.join(RAIZ, "_global_creditos_gastos.csv")
+sys.path.insert(0, AQUI)
+import cargos  # noqa: E402
+import filtrar_bloqueados as fb  # noqa: E402
+
+CIDADES = {
+    "Ribeirao Preto": "Ribeirão Preto",
+    "Sao Carlos": "São Carlos",
+    "Sao Paulo": "São Paulo",
+    "Uberlandia": "Uberlândia",
+}
+
+
+def slug(s):
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", s).strip("-")
+
+
+def sair(msg):
+    sys.stdout.reconfigure(encoding="utf-8")
+    print("ERRO:", msg)
+    sys.exit(1)
+
+
+def cmd_add(disp, flags):
+    sys.stdin.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")
+    os.makedirs(RASC, exist_ok=True)
+    fn = os.path.join(RASC, disp + ".json")
+    dados = json.load(open(fn, encoding="utf-8")) if os.path.exists(fn) else []
+    ja = {d["id"] for d in dados}
+    regras = cargos.carregar()
+    recusados = []
+    for linha in sys.stdin:
+        linha = linha.strip()
+        if not linha:
+            continue
+        p = linha.split("|")
+        if len(p) < 8:
+            sair(f"linha incompleta: {linha}")
+        i, e, d, c, n, cg, t, emp = p[:8]
+        dnc = p[8] if len(p) > 8 else "Não"
+        if i in ja:
+            continue
+        if not t.startswith("+55"):
+            recusados.append((e, f"telefone fora do Brasil ({t[:4]})"))
+            continue
+        dec = cargos.classificar(cg, regras)
+        if dec == "NUNCA" or (dec != "ENTRA" and "--cargos-ok" not in flags):
+            recusados.append((e, f"cargo {dec}: {cg}"))
+            continue
+        dados.append(dict(id=i, empresa=e, dominio=d, cidade=c, nome=n, cargo=cg, tel=t, dnc=dnc, emp=int(emp)))
+        ja.add(i)
+    with open(fn, "w", encoding="utf-8") as f:
+        json.dump(dados, f, ensure_ascii=False, indent=1)
+    print(f"{len(dados)} leads no rascunho '{disp}'")
+    for e, motivo in recusados:
+        print(f"  RECUSADO {e}: {motivo}")
+
+
+def cmd_fechar(args, flags):
+    sys.stdout.reconfigure(encoding="utf-8")
+    if len(args) != 8:
+        sair("uso: fechar <disparo> <Responsável> <Nicho> <Pasta> <pedidos> <lotes> <créditos> <saldo>")
+    disp, resp, nicho, pasta, pedidos, lotes, cred, saldo = args
+    for nome, v in (("pedidos", pedidos), ("lotes", lotes), ("créditos", cred), ("saldo", saldo)):
+        if not v.isdigit():
+            sair(f"{nome} precisa ser número (recebi '{v}'). O saldo real vem de apollo_usage_stats_credit_usage_stats.")
+    pedidos = int(pedidos)
+    pasta_dir = os.path.join(RAIZ, pasta)
+    if not os.path.isdir(pasta_dir):
+        sair(f"pasta '{pasta}' não existe")
+    dados = json.load(open(os.path.join(RASC, disp + ".json"), encoding="utf-8"))
+
+    rows = list(csv.DictReader(open(MESTRE, encoding="utf-8-sig"), delimiter=";"))
+    dom_bloq = {r["Domínio"].strip().lower() for r in rows if r["Status"].strip() == "Ativo"}
+    nomes_bloq, _ = fb.carregar_bloqueados()
+
+    saida, vistos, descartados = [], set(), []
+    for x in dados:
+        dom = (x["dominio"] or "").strip().lower() or slug(x["empresa"])
+        n = fb.norm(x["empresa"])
+        if dom in dom_bloq or n in nomes_bloq or dom in vistos:
+            descartados.append(x["empresa"])
+            continue
+        vistos.add(dom)
+        x["dom"] = dom
+        saida.append(x)
+
+    if len(saida) > pedidos:
+        if "--cortar" not in flags:
+            sair(f"{len(saida)} leads para {pedidos} pedidos. Pergunte ao usuário se inclui o excesso; "
+                 f"se mandar descartar, rode de novo com --cortar.")
+        saida = saida[:pedidos]
+
+    sys.stdout.reconfigure(encoding="utf-8")
+    if descartados:
+        print("DUPLICADOS descartados:", descartados)
+    agora = datetime.datetime.now()
+    dia = agora.strftime("%Y-%m-%d")
+    arq = os.path.join(pasta_dir, f"{agora.strftime('%Y-%m-%d_%H%M')}_{len(saida)}leads.csv")
+    if "--simular" in flags:
+        print(f"SIMULAÇÃO: gravaria {len(saida)} leads em {arq} (pedidos: {pedidos}); nada foi escrito.")
+        return
+
+    with open(arq, "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.writer(f, delimiter=";", lineterminator="\r\n")
+        w.writerow(["Empresa", "Domínio", "Cidade", "Nicho", "Responsável", "Nome do contato",
+                    "Cargo", "Telefone", "DNC", "Data"])
+        for x in saida:
+            cidade = CIDADES.get(x["cidade"], x["cidade"])
+            w.writerow([x["empresa"], x["dom"], cidade, nicho, resp, x["nome"], x["cargo"],
+                        "'" + x["tel"], x["dnc"], dia])
+    with open(MESTRE, "a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";", lineterminator="\r\n")
+        for x in saida:
+            w.writerow([x["empresa"], x["dom"], nicho, resp, dia, "Ativo"])
+    with open(LEDGER, "a", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";", lineterminator="\r\n")
+        w.writerow([dia, resp, nicho, pedidos, len(saida), lotes, cred, saldo])
+    print(f"OK: {len(saida)}/{pedidos} leads -> {arq}")
+    if len(saida) < pedidos:
+        print(f"ATENÇÃO: faltam {pedidos - len(saida)} leads para o pedido.")
+
+
+if __name__ == "__main__":
+    a = [x for x in sys.argv[1:] if not x.startswith("--")]
+    fl = {x for x in sys.argv[1:] if x.startswith("--")}
+    if not a or a[0] not in ("add", "fechar"):
+        print(__doc__)
+        sys.exit(1)
+    if a[0] == "add":
+        cmd_add(a[1], fl)
+    else:
+        cmd_fechar(a[1:], fl)

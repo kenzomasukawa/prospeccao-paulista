@@ -132,6 +132,12 @@ Antes do reveal, classificar o cargo com `python _ferramentas/cargos.py "<cargo>
 - `TALVEZ`: coordenador e supervisor — reserva. Só considerar se a empresa não tiver nenhum contato `ENTRA`, e confirmar com o usuário antes do reveal.
 - `PERGUNTA`: ambíguos (gerente, head, gestor, conselheiro, administrador) e qualquer cargo sem regra — **perguntar ao usuário**; ao ser decidido, adicionar uma linha nova na tabela. Nunca delegar essa decisão ao Haiku.
 
+### Script único da parte mecânica (`disparo.py`)
+Substitui `addm.py` + `write.py` (que ficam só como legado). O Claude continua fazendo a busca no Apollo, o reveal e o julgamento de nicho/cargo; o resto é do script:
+- Acumular leads de cada lote: `printf 'id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC]
+' | python _ferramentas/disparo.py add <disparo>`. Recusa telefone fora do +55 e cargo `NUNCA`; cargo `PERGUNTA`/`TALVEZ` só entra com `--cargos-ok` (depois de confirmado com o usuário).
+- Fechar: `python _ferramentas/disparo.py fechar <disparo> <Responsável> "<Nicho>" "<Pasta>" <pedidos> <lotes> <créditos> <saldo>`. Valida tudo antes de gravar e então escreve os 3 CSVs (planilha única do disparo, mestre, ledger). Recusa `saldo` que não seja número (usar o valor real de `apollo_usage_stats_credit_usage_stats`), para se sobrar mais lead que o pedido (perguntar ao usuário; `--cortar` descarta o excesso) e confere duplicidade por domínio e por nome normalizado. `--simular` mostra o que seria gravado sem escrever nada.
+
 ### Registro de tentativas (diagnóstico de crédito)
 Depois de cada reveal, registrar o resultado de **cada** pessoa tentada (inclusive as que vieram sem telefone, fora do Brasil ou foram descartadas):
 `printf 'id|empresa|resultado\n' | python _ferramentas/log_tentativas.py <disparo>`
@@ -139,7 +145,7 @@ Resultados válidos: `ok`, `sem_telefone`, `fora_brasil`, `descartado_porte`, `d
 
 ### Tudo dentro do projeto
 **Manter todos os arquivos desta operação apenas dentro da pasta do projeto** (`PROSPECÇÃO PAULISTA`). Não criar scripts, rascunhos, exports ou cópias em pastas temporárias, `AppData`, Área de Trabalho solta ou qualquer outro lugar.
-- Scripts de apoio: `_ferramentas/` (`filtrar_bloqueados.py`, `hook_bloqueio.py`, `cand.py`, `addm.py`, `write.py`, `parse2.py`, `log_tentativas.py`, `cargos.py`).
+- Scripts de apoio: `_ferramentas/` (`filtrar_bloqueados.py`, `hook_bloqueio.py`, `cand.py`, `addm.py`, `write.py`, `parse2.py`, `log_tentativas.py`, `cargos.py`, `disparo.py`).
 - Rascunhos de disparo (JSON com contatos e telefones): `_ferramentas/rascunho/` — ignorado pelo git, pois contém telefones.
 - CSVs finais: só nas pastas de nicho e na raiz (mestre e ledger), como já definido acima.
 - Ao terminar um disparo, não deixar nada fora dessa pasta. Os resultados brutos que o Apollo salva sozinho (`tool-results`) são geridos pelo Claude Code e não são criados por nós.
