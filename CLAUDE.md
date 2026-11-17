@@ -127,7 +127,8 @@ Para a regra "filtrar bloqueados ANTES de revelar telefone" não depender de mem
 ### Tabela de cargos (julgamento consistente)
 Antes do reveal, classificar o cargo com `python _ferramentas/cargos.py "<cargo>"` (ou `--arquivo <csv>`). Regras em `_ferramentas/cargos_regras.csv` (primeira que casar vale):
 - `ENTRA`: C-level, fundador, dono, sócio, diretor, presidente, superintendente.
-- `NUNCA`: cargos operacionais/de apoio (assistente, analista, coordenador, supervisor etc.).
+- `NUNCA`: cargos operacionais/de apoio (assistente, analista, auxiliar etc.).
+- `TALVEZ`: coordenador e supervisor — reserva. Só considerar se a empresa não tiver nenhum contato `ENTRA`, e confirmar com o usuário antes do reveal.
 - `PERGUNTA`: ambíguos (gerente, head, gestor, conselheiro, administrador) e qualquer cargo sem regra — **perguntar ao usuário**; ao ser decidido, adicionar uma linha nova na tabela. Nunca delegar essa decisão ao Haiku.
 
 ### Registro de tentativas (diagnóstico de crédito)
