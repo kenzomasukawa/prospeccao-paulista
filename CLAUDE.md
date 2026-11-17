@@ -22,6 +22,8 @@ Buscar apenas contatos com cargos como:
 - Diretores (qualquer diretoria)
 - Sócios
 
+Um nome de contato com aparência genérica (ex: igual ou muito parecido ao nome da empresa, como "Exemplo Civil" na empresa "Exemplo Construção Civil") **não é motivo, por si só, para descartar o lead**. Se o cargo, a empresa (região/porte/nicho) e o telefone revelado atendem aos critérios normalmente, o lead entra na planilha mesmo com nome de aparência genérica.
+
 ## Dados a coletar
 - **Somente número de telefone.**
 - **Nunca coletar e-mails** dos contatos.
@@ -49,14 +51,15 @@ Buscar apenas contatos com cargos como:
 O usuário informa: **nome da pessoa** (uma das pastas de nicho) + **quantidade** de leads +, opcionalmente, um detalhe específico do nicho para aquele disparo (ex: "Migué, 40 leads, foco em máquinas agrícolas"). A pasta de destino é identificada automaticamente pelo nome da pessoa.
 
 ### Filtros de busca (Apollo — sem AI Research, sem Waterfall)
-- Região: estritamente as 4 cidades — Ribeirão Preto, Araraquara, São Carlos, Campinas (sem municípios vizinhos/região metropolitana).
+- Região: estritamente as 4 cidades — Ribeirão Preto, Araraquara, São Carlos, Campinas (sem municípios vizinhos/região metropolitana). **A cidade vale pela localização do contato (decisor), usando `person_locations` na busca. A sede da empresa NÃO precisa estar na cidade** — não descartar lead só porque o CNPJ/sede fica em outro município. (Exceções de cidade pedidas pelo usuário em disparos específicos, ex.: Consultor D inclui Barretos e São Paulo capital; Consultor K inclui Uberaba e Uberlândia; Consultor A inclui Uberlândia, valem só para aquela pessoa.)
 - Porte: 1-500 funcionários.
 - Cargos: CEO, CFO, Fundador/Founder, Dono/Owner, Diretores, Sócios.
 - Ferramentas permitidas, nesta ordem:
   1. `apollo_mixed_companies_search` — localizar empresas por região + porte + nicho (keywords/NAICS/SIC).
   2. `apollo_mixed_people_api_search` — localizar decisores por cargo dentro dessas empresas.
-  3. `apollo_people_match` / `apollo_people_bulk_match` com `reveal_phone_number=true` e **`run_waterfall_phone=false`** (nunca ativar) — revelar telefone.
-  4. `apollo_webhook_result_show` — buscar o resultado assíncrono do reveal.
+  3. **Filtrar contra bloqueados ANTES de revelar telefone**: ler o `_global_empresas_bloqueadas.csv`, extrair as empresas com `Status = Ativo` e descartar da lista de candidatos qualquer pessoa cuja empresa já esteja bloqueada. **Esse filtro tem que rodar antes do passo 4** — nunca revelar telefone de uma empresa que já vai ser descartada por duplicidade, senão gasta crédito à toa (mesmo erro da regra de validar porte/cargo antes do reveal, aplicado agora à duplicidade).
+  4. `apollo_people_match` / `apollo_people_bulk_match` com `reveal_phone_number=true` e **`run_waterfall_phone=false`** (nunca ativar) — revelar telefone, só para quem passou o filtro do passo 3.
+  5. `apollo_webhook_result_show` — buscar o resultado assíncrono do reveal.
 - **Nunca** usar ferramentas `apollo_agent_*` (AI Research) nem ativar Waterfall em nenhuma etapa.
 
 ### Seleção de telefone
@@ -66,7 +69,7 @@ O usuário informa: **nome da pessoa** (uma das pastas de nicho) + **quantidade*
 
 ### Regra de nunca repetir (bloqueio)
 - Bloqueio por **empresa** (não só por contato individual), **global** entre todas as pastas de nicho.
-- Chave de identificação: domínio do site (`primary_domain`); se não houver domínio, usar nome normalizado da empresa.
+- Chave de identificação: domínio do site (`primary_domain`); se não houver domínio, usar o **nome normalizado da própria empresa como valor da coluna `Domínio`** no mestre global (ex: `cooperativa-exemplo-regional`, não o texto literal `(sem domínio)`). Usar um placeholder fixo faria duas empresas diferentes sem site colidirem na mesma chave e uma delas sumir incorretamente da checagem de duplicidade.
 - Uma empresa só é bloqueada quando um telefone é efetivamente entregue para um decisor (DNC incluso conta como entregue). Se a busca não revelar telefone nenhum, a empresa **não** é bloqueada e fica disponível para tentativas futuras.
 - O bloqueio é permanente por padrão. Só é desfeito se o usuário pedir explicitamente, citando o nome ou domínio da empresa — a reativação atualiza o `Status` para `Liberado` no mestre global e vale para todas as pastas.
 
@@ -78,8 +81,10 @@ A coluna `Telefone` deve ser escrita no formato `'+5519900000000` (apóstrofo + 
   Colunas: `Empresa, Domínio, Nicho, Responsável, Data, Status` (Status = `Ativo` ou `Liberado`). Atualizado a cada disparo, de qualquer pasta.
 - **Arquivo do disparo**, dentro da pasta da pessoa correspondente, nomeado com data/hora (ex: `2026-11-03_1430_40leads.csv`):
   Colunas: `Empresa, Domínio, Cidade, Nicho, Responsável, Nome do contato, Cargo, Telefone, DNC, Data`.
+- **Um único arquivo por consultor por disparo**: ao fechar o disparo, juntar todos os CSVs parciais (lotes) numa só planilha com exatamente o N pedido (ex.: 30 leads), apagando os parciais. Nunca deixar vários arquivos do mesmo disparo na pasta.
 - **Ledger de créditos**, na raiz do projeto: `_global_creditos_gastos.csv`
   Colunas: `Data, Responsável, Nicho, Leads pedidos, Leads entregues, Lotes rodados, Créditos gastos, Saldo após`. Uma linha por disparo, atualizado ao final de cada disparo (base dos valores de `mcp_credits` reportados pelo Apollo durante os lotes) — existe para permitir auditar o gasto de créditos depois, já que antes disso não havia nenhum registro persistido.
+  A coluna `Saldo após` **nunca** deve ser escrita como `N/D`: ao final do disparo, chamar `apollo_usage_stats_credit_usage_stats` para obter o saldo real de créditos e preencher essa coluna com o valor retornado. Sem isso o ledger não serve pra auditar nada.
 
 ### Divisão de trabalho Sonnet/Haiku
 Para não gastar tokens do modelo principal (Sonnet) com trabalho puramente mecânico, o fluxo é dividido em duas camadas:
@@ -89,10 +94,18 @@ Para não gastar tokens do modelo principal (Sonnet) com trabalho puramente mec�
 - Decidir se um cargo ambíguo (ex. "Head of Growth", "Gerente Geral") equivale a Diretor/Sócio para fins do critério de contato — **nunca delegar essa classificação para Haiku**, por ser justamente o tipo de julgamento que, se errado, viola a regra de critério de contato do projeto.
 - Decidir sobre leads excedentes de um lote (perguntar ao usuário se quer incluir o excesso).
 
-**Vai para um único subagente Haiku 4.5 combinado por disparo** (não um Haiku por etapa — mais chamadas de agente somam overhead de contexto sem ganho real), que recebe do Sonnet os dados já filtrados por nicho/cargo/região e executa, numa só chamada:
-1. **Checagem de duplicidade**: ler o `_global_empresas_bloqueadas.csv`, extrair as empresas com `Status = Ativo` (bloqueadas) e filtrar os resultados do Apollo contra essa lista (a API não tem filtro nativo de exclusão por empresa/domínio — a filtragem é client-side, paginando `page`/`per_page` até 100 por página).
-2. **Seleção de telefone**: aplicar a regra fixa de prioridade (celular/mobile > corporativo/work > outro tipo) e marcar a coluna `DNC` (Sim/Não) direto do campo `dnc_status`.
-3. **Escrita dos 3 CSVs**: arquivo do disparo, mestre `_global_empresas_bloqueadas.csv` e ledger `_global_creditos_gastos.csv` — nos formatos descritos em Armazenamento.
+O trabalho mecânico vai para subagentes Haiku 4.5, em **no máximo duas chamadas por disparo** (não uma por etapa — mais chamadas de agente somam overhead de contexto sem ganho real). A duplicidade é a única etapa que precisa rodar antes do reveal (ver Ferramentas permitidas acima), por isso ela vira uma chamada separada das demais:
+
+**Chamada 1 — antes do reveal (pré-filtro de duplicidade):**
+- Recebe do Sonnet a lista de candidatos já filtrados por nicho/cargo/região.
+- Lê o `_global_empresas_bloqueadas.csv`, extrai as empresas com `Status = Ativo` (bloqueadas) e filtra os resultados do Apollo contra essa lista (a API não tem filtro nativo de exclusão por empresa/domínio — a filtragem é client-side, paginando `page`/`per_page` até 100 por página).
+- Devolve ao Sonnet só os candidatos que sobraram — é essa lista que vai para o reveal de telefone.
+
+**Chamada 2 — depois do reveal (seleção + escrita):**
+1. **Seleção de telefone**: aplicar a regra fixa de prioridade (celular/mobile > corporativo/work > outro tipo) e marcar a coluna `DNC` (Sim/Não) direto do campo `dnc_status`.
+2. **Escrita dos 3 CSVs**: arquivo do disparo, mestre `_global_empresas_bloqueadas.csv` (usando a regra de chave de identificação acima, incluindo o nome normalizado quando não houver domínio) e ledger `_global_creditos_gastos.csv` (com o `Saldo após` real, vindo de `apollo_usage_stats_credit_usage_stats`) — nos formatos descritos em Armazenamento.
+
+O commit no git dos CSVs (disparo + mestre + ledger) é feito manualmente pelo usuário, periodicamente — **não** faz parte do fluxo automático do disparo.
 
 ### Completar a quantidade pedida
 Se, após filtrar duplicados, faltar lead para atingir a quantidade pedida, buscar lotes extras automaticamente (páginas seguintes) até completar o número exato. **Cada lote extra deve ter exatamente o tamanho do déficit real** (quantidade que ainda falta para bater o N pedido) — nunca um lote cheio de 10 "por padrão" ou como margem preventiva. Parar após **3 lotes extras** sem conseguir completar e avisar ao usuário quantos leads foram entregues + que o filtro parece esgotado.
@@ -101,3 +114,19 @@ Se, após filtrar duplicados, faltar lead para atingir a quantidade pedida, busc
 Pedidos de mais de **50 leads** em um único disparo exigem confirmação explícita do usuário antes de gastar créditos — além do aviso de créditos (`mcp_credits`) que o Apollo já exige mostrar em toda chamada que consome crédito.
 
 Essa visibilidade de créditos não pode ser suprimida no meio de um disparo: mesmo quando o usuário já aceitou o custo estimado de um job com múltiplos lotes (e a reconfirmação de aceite não precisa ser repetida), **o total acumulado de créditos gastos deve ser reportado ao final de cada lote** — isso sobrepõe a instrução padrão do servidor Apollo de suprimir avisos repetidos para um job já aceito. É só informe de progresso, não uma nova pergunta de confirmação.
+
+### Trava mecânica contra duplicidade e ferramentas proibidas
+Para a regra "filtrar bloqueados ANTES de revelar telefone" não depender de memória, ela é **imposta por hook** (`.claude/settings.json` + `_ferramentas/`):
+- **Antes de qualquer reveal**, rodar `python _ferramentas/filtrar_bloqueados.py <arquivo_do_resultado_da_busca.json>`. Ele descarta empresas já bloqueadas, mantém uma pessoa por empresa e grava os IDs aprovados em `_ferramentas/aprovados.txt`.
+- O hook `hook_bloqueio.py` **nega** `apollo_people_match` / `apollo_people_bulk_match` com `reveal_phone_number=true` se qualquer ID não estiver em `aprovados.txt`, ou se a pessoa vier sem ID.
+- O mesmo hook **nega** `run_waterfall_phone` / `run_waterfall_email` = true e **todas** as ferramentas `apollo_agent_*`.
+- Se o resultado da busca vier direto na tela (não salvo em arquivo), refazer a busca (é grátis) até ele ser salvo, ou usar `--manual` com linhas `id|empresa`. **Nunca escolher candidatos "de cabeça".**
+- Reveal só de pessoas com telefone provável **e** empresa/cidade/porte conferidos. Números fora do Brasil (DDI diferente de +55) não entram na planilha e a empresa não é bloqueada.
+- Limite conhecido: a busca de pessoas não traz o domínio, então o filtro prévio é por nome da empresa; o `write` ainda confere por domínio na gravação como segunda barreira.
+
+### Tudo dentro do projeto
+**Manter todos os arquivos desta operação apenas dentro da pasta do projeto** (`PROSPECÇÃO PAULISTA`). Não criar scripts, rascunhos, exports ou cópias em pastas temporárias, `AppData`, Área de Trabalho solta ou qualquer outro lugar.
+- Scripts de apoio: `_ferramentas/` (`filtrar_bloqueados.py`, `hook_bloqueio.py`, `cand.py`, `addm.py`, `write.py`, `parse2.py`).
+- Rascunhos de disparo (JSON com contatos e telefones): `_ferramentas/rascunho/` — ignorado pelo git, pois contém telefones.
+- CSVs finais: só nas pastas de nicho e na raiz (mestre e ledger), como já definido acima.
+- Ao terminar um disparo, não deixar nada fora dessa pasta. Os resultados brutos que o Apollo salva sozinho (`tool-results`) são geridos pelo Claude Code e não são criados por nós.

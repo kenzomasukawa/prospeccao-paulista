@@ -1,0 +1,24 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*apollo_people_(bulk_)?match",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/_ferramentas/hook_bloqueio.py\" reveal"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*apollo_agent_.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/_ferramentas/hook_bloqueio.py\" proibido"
+          }
+        ]
+      }
+    ]
+  }
+}
