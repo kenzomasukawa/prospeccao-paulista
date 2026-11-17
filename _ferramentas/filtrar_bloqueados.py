@@ -17,6 +17,7 @@ pré-reveal é por NOME da empresa. Uma empresa bloqueada que apareça com nome 
 diferente só é pega na gravação (write por domínio). Na dúvida, desconfie e confira.
 """
 import csv
+import difflib
 import glob
 import json
 import os
@@ -29,9 +30,46 @@ MESTRE = os.path.join(RAIZ, "_global_empresas_bloqueadas.csv")
 APROVADOS = os.path.join(RAIZ, "_ferramentas", "aprovados.txt")
 
 
+SUFIXOS = {"ltda", "sa", "s", "a", "me", "epp", "eireli", "ltd", "inc", "llc", "cia", "co", "ss"}
+
+
 def norm(s):
+    """Normaliza nome: sem acento, minúsculo, sem pontuação e sem sufixo societário (Ltda, S/A, ME...)."""
     s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+    toks = re.sub(r"[^a-z0-9]+", " ", s).split()
+    while toks and toks[-1] in SUFIXOS and len(toks) > 1:
+        toks.pop()
+    return " ".join(toks)
+
+
+GENERICAS = {
+    "e", "de", "do", "da", "dos", "das", "the", "grupo", "group", "holding", "brasil", "br",
+    "construtora", "incorporadora", "engenharia", "construcoes", "construcao", "civil", "obras",
+    "clinica", "clinicas", "hospital", "laboratorio", "saude", "medica", "medico", "odontologia",
+    "industria", "industrias", "comercio", "servicos", "agro", "agricola", "agropecuaria",
+    "alimentos", "tecnologia", "solucoes", "distribuidora", "transportes", "logistica",
+    "comercial", "empreendimentos", "imobiliaria", "educacao", "escola", "colegio", "cooperativa",
+}
+
+
+def distintivas(nome_norm):
+    return [t for t in nome_norm.split() if t not in GENERICAS]
+
+
+def parecido(a, b):
+    """Quase-duplicado: nomes normalizados diferentes, mas muito parecidos, ignorando palavras genéricas
+    (construtora, clínica, grupo...). Regra: as palavras distintivas de um estão todas no outro,
+    ou similaridade >= 0.88 entre as distintivas (mín. 6 letras)."""
+    if a == b:
+        return False
+    da, db = distintivas(a), distintivas(b)
+    if not da or not db:
+        return False
+    menor, maior = (set(da), set(db)) if len(da) <= len(db) else (set(db), set(da))
+    if menor <= maior:
+        return True
+    ja, jb = " ".join(da), " ".join(db)
+    return min(len(ja), len(jb)) >= 6 and difflib.SequenceMatcher(None, ja, jb).ratio() >= 0.88
 
 
 def carregar_bloqueados():
@@ -67,6 +105,16 @@ def main():
     if not args:
         print(__doc__)
         sys.exit(1)
+    if args[0] == "--aprovar":
+        # Libera IDs de quase-duplicados que o usuário confirmou serem empresas diferentes.
+        ids = [i for a in args[1:] for i in a.split(",") if i]
+        antigos = set(open(APROVADOS, encoding="utf-8").read().split()) if os.path.exists(APROVADOS) else set()
+        with open(APROVADOS, "a", encoding="utf-8") as f:
+            for i in ids:
+                if i not in antigos:
+                    f.write(i + "\n")
+        print(f"{len(ids)} ID(s) liberados em aprovados.txt")
+        return
     nomes, _ = carregar_bloqueados()
     entrada = []
     if args[0] == "--manual":
@@ -79,11 +127,14 @@ def main():
         for a in args:
             entrada.extend(pessoas_de_arquivo(a))
 
-    vistos, aprovados, barrados = set(), [], []
+    vistos, aprovados, barrados, revisar = set(), [], [], []
     for pid, empresa, cargo, tel in entrada:
         n = norm(empresa)
         if n in nomes:
             barrados.append((pid, empresa))
+        elif any(parecido(n, b) for b in nomes):
+            par = next(b for b in nomes if parecido(n, b))
+            revisar.append((pid, empresa, par))
         elif n in vistos:
             continue
         else:
@@ -106,6 +157,16 @@ def main():
     print(f"BARRADOS por já estarem bloqueados ({len(barrados)}):")
     for pid, empresa in barrados:
         print(f"  {pid} | {empresa}")
+    print(f"QUASE-DUPLICADOS para você revisar ({len(revisar)}) - NÃO aprovados, não revele sem confirmar:")
+    for pid, empresa, par in revisar:
+        print(f"  {pid} | {empresa}  ~  já entregue/bloqueada: {par}")
+    if revisar:
+        arq = os.path.join(RAIZ, "_ferramentas", "rascunho", "quase_duplicados.txt")
+        os.makedirs(os.path.dirname(arq), exist_ok=True)
+        with open(arq, "a", encoding="utf-8") as f:
+            for pid, empresa, par in revisar:
+                f.write(f"{pid} | {empresa} ~ {par}\n")
+        print("  Se forem empresas diferentes: python _ferramentas/filtrar_bloqueados.py --aprovar <id>,<id>")
 
 
 if __name__ == "__main__":

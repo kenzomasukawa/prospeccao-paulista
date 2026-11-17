@@ -122,6 +122,7 @@ Para a regra "filtrar bloqueados ANTES de revelar telefone" não depender de mem
 - O mesmo hook **nega** `run_waterfall_phone` / `run_waterfall_email` = true e **todas** as ferramentas `apollo_agent_*`.
 - Se o resultado da busca vier direto na tela (não salvo em arquivo), refazer a busca (é grátis) até ele ser salvo, ou usar `--manual` com linhas `id|empresa`. **Nunca escolher candidatos "de cabeça".**
 - Reveal só de pessoas com telefone provável **e** empresa/cidade/porte conferidos. Números fora do Brasil (DDI diferente de +55) não entram na planilha e a empresa não é bloqueada.
+- **Quase-duplicados**: o filtro normaliza o nome (sem acento, sem Ltda/S/A/ME) e, se o nome for parecido mas não igual a uma empresa já bloqueada/entregue (ex.: "Cooperativa Exemplo" × "Cooperativa Exemplo Regional Federação"), **não aprova nem barra**: lista em "QUASE-DUPLICADOS" (e em `_ferramentas/rascunho/quase_duplicados.txt`). Mostrar ao usuário; se ele disser que são empresas diferentes, liberar com `python _ferramentas/filtrar_bloqueados.py --aprovar <id>,<id>`. Nunca revelar telefone de quase-duplicado sem essa confirmação.
 - Limite conhecido: a busca de pessoas não traz o domínio, então o filtro prévio é por nome da empresa; o `write` ainda confere por domínio na gravação como segunda barreira.
 
 ### Tabela de cargos (julgamento consistente)
