@@ -1,3 +1,5 @@
 *.csv
 _ferramentas/rascunho/
 _ferramentas/aprovados.txt
+
+!_ferramentas/cargos_regras.csv

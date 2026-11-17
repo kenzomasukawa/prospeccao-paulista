@@ -1,0 +1,10 @@
+Padrão;Decisão;Observação
+assistente|assistant|secretari|estagiari|trainee|analista|auxiliar|coordenador|supervisor;NUNCA;Cargo operacional ou de apoio (vale mesmo se aparecer junto de "diretor"; quem for sócio de verdade tem outro cargo listado)
+ceo|chief executive|cfo|chief financial|coo|cto|cmo|cio|cco|clo|chief;ENTRA;Cargo C-level
+fundador|fundadora|founder|co-?founder|cofundador|founding;ENTRA;Fundador
+dono|dona|owner|proprietari;ENTRA;Dono
+s[oó]cio|s[oó]cia|partner;ENTRA;Sócio
+diretor|diretora|director|diretoria;ENTRA;Diretor de qualquer diretoria
+presidente|president;ENTRA;Presidência
+superintendente|managing director;ENTRA;Equivale a diretor executivo
+gerente|manager|head|gestor|responsavel|conselh|board member|administrador;PERGUNTA;Ambíguo: só entra se o usuário confirmar equivalência a diretor/sócio

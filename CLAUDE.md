@@ -124,6 +124,12 @@ Para a regra "filtrar bloqueados ANTES de revelar telefone" não depender de mem
 - Reveal só de pessoas com telefone provável **e** empresa/cidade/porte conferidos. Números fora do Brasil (DDI diferente de +55) não entram na planilha e a empresa não é bloqueada.
 - Limite conhecido: a busca de pessoas não traz o domínio, então o filtro prévio é por nome da empresa; o `write` ainda confere por domínio na gravação como segunda barreira.
 
+### Tabela de cargos (julgamento consistente)
+Antes do reveal, classificar o cargo com `python _ferramentas/cargos.py "<cargo>"` (ou `--arquivo <csv>`). Regras em `_ferramentas/cargos_regras.csv` (primeira que casar vale):
+- `ENTRA`: C-level, fundador, dono, sócio, diretor, presidente, superintendente.
+- `NUNCA`: cargos operacionais/de apoio (assistente, analista, coordenador, supervisor etc.).
+- `PERGUNTA`: ambíguos (gerente, head, gestor, conselheiro, administrador) e qualquer cargo sem regra — **perguntar ao usuário**; ao ser decidido, adicionar uma linha nova na tabela. Nunca delegar essa decisão ao Haiku.
+
 ### Registro de tentativas (diagnóstico de crédito)
 Depois de cada reveal, registrar o resultado de **cada** pessoa tentada (inclusive as que vieram sem telefone, fora do Brasil ou foram descartadas):
 `printf 'id|empresa|resultado\n' | python _ferramentas/log_tentativas.py <disparo>`
@@ -131,7 +137,7 @@ Resultados válidos: `ok`, `sem_telefone`, `fora_brasil`, `descartado_porte`, `d
 
 ### Tudo dentro do projeto
 **Manter todos os arquivos desta operação apenas dentro da pasta do projeto** (`PROSPECÇÃO PAULISTA`). Não criar scripts, rascunhos, exports ou cópias em pastas temporárias, `AppData`, Área de Trabalho solta ou qualquer outro lugar.
-- Scripts de apoio: `_ferramentas/` (`filtrar_bloqueados.py`, `hook_bloqueio.py`, `cand.py`, `addm.py`, `write.py`, `parse2.py`, `log_tentativas.py`).
+- Scripts de apoio: `_ferramentas/` (`filtrar_bloqueados.py`, `hook_bloqueio.py`, `cand.py`, `addm.py`, `write.py`, `parse2.py`, `log_tentativas.py`, `cargos.py`).
 - Rascunhos de disparo (JSON com contatos e telefones): `_ferramentas/rascunho/` — ignorado pelo git, pois contém telefones.
 - CSVs finais: só nas pastas de nicho e na raiz (mestre e ledger), como já definido acima.
 - Ao terminar um disparo, não deixar nada fora dessa pasta. Os resultados brutos que o Apollo salva sozinho (`tool-results`) são geridos pelo Claude Code e não são criados por nós.
