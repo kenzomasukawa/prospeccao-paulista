@@ -1,8 +1,8 @@
 ﻿Padrão;Decisão;Observação
 assistente|assistant|secretari|estagiari|trainee|analista|auxiliar;NUNCA;Cargo operacional ou de apoio (vale mesmo se aparecer junto de "diretor")
-ceo|chief executive|cfo|chief financial|coo|cto|cmo|cio|cco|clo|chief;ENTRA;Cargo C-level
+(ceo|cfo|coo|cto|cmo|cio|cco|clo)|chief;ENTRA;Cargo C-level
 fundador|fundadora|founder|co-?founder|cofundador|founding;ENTRA;Fundador
-dono|dona|owner|proprietari;ENTRA;Dono
+(dono|dona|owner)|proprietari;ENTRA;Dono
 s[oó]cio|s[oó]cia|partner;ENTRA;Sócio
 diretor|diretora|director|diretoria;ENTRA;Diretor de qualquer diretoria
 presidente|president;ENTRA;Presidência
