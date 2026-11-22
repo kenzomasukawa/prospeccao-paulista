@@ -18,12 +18,17 @@ O que faz:
   4. Grava os IDs aprovados em _ferramentas/aprovados.txt. O hook (hook_bloqueio.py)
      só deixa revelar telefone de IDs que estejam nesse arquivo.
 
+--aprovar: libera IDs em aprovados.txt e memoriza o par (candidata x bloqueada parecida, por Org ID
+quando houver, senão nome normalizado) em _ferramentas/pares_liberados.csv; um par já liberado não
+volta a aparecer em QUASE-DUPLICADOS.
+
 --empresas: pré-filtro de EMPRESAS (saída do apollo_organizations_lookup), antes de buscar
 pessoas. Só lista os Org IDs aprovados para usar em organization_ids na busca de pessoas;
 NÃO grava nada em aprovados.txt (lá só entram IDs de pessoa).
 
-Limite conhecido: as 560 linhas antigas do mestre não têm Org ID; para elas a checagem
-continua por domínio e nome. Na dúvida, desconfie e confira.
+Backfill (2026-11-22): 534 de 565 linhas do mestre têm Org ID; as 31 restantes (sem domínio ou sem
+match no Apollo) seguem checadas por domínio e nome (backfill_orgid.py status).
+Na dúvida, desconfie e confira.
 """
 import csv
 import difflib
@@ -37,6 +42,16 @@ import unicodedata
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MESTRE = os.path.join(RAIZ, "_global_empresas_bloqueadas.csv")
 APROVADOS = os.path.join(RAIZ, "_ferramentas", "aprovados.txt")
+PARES = None   # None = <RAIZ>/_ferramentas/pares_liberados.csv (resolvido na hora, segue RAIZ)
+QUASE = None   # None = <RAIZ>/_ferramentas/rascunho/quase_duplicados.txt
+
+
+def _arq_pares():
+    return PARES or os.path.join(RAIZ, "_ferramentas", "pares_liberados.csv")
+
+
+def _arq_quase():
+    return QUASE or os.path.join(RAIZ, "_ferramentas", "rascunho", "quase_duplicados.txt")
 
 
 SUFIXOS = {"ltda", "sa", "s", "a", "me", "epp", "eireli", "ltd", "inc", "llc", "cia", "co", "ss"}
@@ -155,10 +170,59 @@ def pessoas_de_arquivo(caminho):
                org_id, dom)
 
 
-def classificar(empresa, org_id, dom, chaves):
+_ORGS_TOTAL = None
+
+
+def orgs_por_nome_total():
+    """Nome normalizado -> todos os Org IDs que o mestre tem para ele (qualquer Status). Usado só
+    para montar/conferir a chave dos pares liberados."""
+    global _ORGS_TOTAL
+    if _ORGS_TOTAL is None:
+        _ORGS_TOTAL = {}
+        if os.path.exists(MESTRE):
+            with open(MESTRE, encoding="utf-8-sig", newline="") as f:
+                for r in csv.DictReader(f, delimiter=";"):
+                    o = (r.get("Org ID") or "").strip()
+                    if o:
+                        _ORGS_TOTAL.setdefault(norm(r["Empresa"]), set()).add(o)
+    return _ORGS_TOTAL
+
+
+def chave_par(empresa_norm, org_id=""):
+    """Chave de um lado do par: Org ID quando existir (único), senão o nome normalizado."""
+    if org_id:
+        return org_id
+    orgs = orgs_por_nome_total().get(empresa_norm, set())
+    return next(iter(orgs)) if len(orgs) == 1 else empresa_norm
+
+
+def carregar_pares():
+    """Pares de quase-duplicados já liberados pelo usuário (empresas diferentes)."""
+    pares = set()
+    if os.path.exists(_arq_pares()):
+        with open(_arq_pares(), encoding="utf-8-sig", newline="") as f:
+            for r in csv.DictReader(f, delimiter=";"):
+                a, b = (r.get("A") or "").strip(), (r.get("B") or "").strip()
+                if a and b:
+                    pares.add(frozenset((a, b)))
+    return pares
+
+
+def par_liberado(n, org_id, b, pares):
+    if not pares:
+        return False
+    lado_a = {n} | ({org_id} if org_id else set())
+    lado_b = {b} | orgs_por_nome_total().get(b, set())
+    return any(frozenset((x, y)) in pares for x in lado_a for y in lado_b)
+
+
+def classificar(empresa, org_id, dom, chaves, pares=None):
     """Devolve ("barrado", motivo) / ("revisar", par) / ("ok", None).
-    Prioridade: (a) Org ID, (b) domínio normalizado, (c) nome normalizado / quase-duplicado."""
+    Prioridade: (a) Org ID, (b) domínio normalizado, (c) nome normalizado / quase-duplicado.
+    Quase-duplicado cujo par já foi liberado (pares_liberados.csv) não volta para revisão."""
     nomes, dominios, orgs, org_por_nome = chaves
+    if pares is None:
+        pares = carregar_pares()
     n, d = norm(empresa), norm_dom(dom)
     if org_id and org_id in orgs:
         return "barrado", "Org ID"
@@ -171,8 +235,54 @@ def classificar(empresa, org_id, dom, chaves):
             # Mestre com Org ID diferente do candidato = empresa diferente no Apollo.
             if org_id and org_por_nome.get(b) and org_id not in org_por_nome[b]:
                 continue
+            if par_liberado(n, org_id, b, pares):
+                continue
             return "revisar", b
     return "ok", None
+
+
+def registrar_quase(itens):
+    """Anota quase-duplicados para o --aprovar saber o par: 'id | empresa ~ par | chaveA | chaveB'."""
+    os.makedirs(os.path.dirname(_arq_quase()), exist_ok=True)
+    with open(_arq_quase(), "a", encoding="utf-8") as f:
+        for pid, empresa, par, org_id in itens:
+            f.write(f"{pid} | {empresa} ~ {par} | {chave_par(norm(empresa), org_id)} | {chave_par(par)}\n")
+
+
+def ler_quase():
+    """id -> (chaveA, chaveB), a ocorrência mais recente vale. Aceita o formato antigo 'id | empresa ~ par'."""
+    m = {}
+    if not os.path.exists(_arq_quase()):
+        return m
+    for linha in open(_arq_quase(), encoding="utf-8"):
+        p = [x.strip() for x in linha.rstrip("\n").split(" | ")]
+        if len(p) < 2 or " ~ " not in p[1]:
+            continue
+        empresa, par = p[1].rsplit(" ~ ", 1)
+        if len(p) >= 4 and p[2] and p[3]:
+            m[p[0]] = (p[2], p[3])
+        else:
+            m[p[0]] = (norm(empresa), norm(par))
+    return m
+
+
+def gravar_pares(novos):
+    """Acrescenta pares (A, B) em pares_liberados.csv (BOM, ';', CRLF). Devolve quantos eram novos."""
+    import datetime
+    existentes = carregar_pares()
+    novo_arq = not os.path.exists(_arq_pares())
+    gravados = 0
+    with open(_arq_pares(), "a", encoding="utf-8-sig" if novo_arq else "utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";", lineterminator="\r\n")
+        if novo_arq:
+            w.writerow(["A", "B", "Data"])
+        for a, b in novos:
+            if a == b or frozenset((a, b)) in existentes:
+                continue
+            existentes.add(frozenset((a, b)))
+            w.writerow([a, b, datetime.date.today().isoformat()])
+            gravados += 1
+    return gravados
 
 
 def filtrar_empresas(chaves):
@@ -180,12 +290,13 @@ def filtrar_empresas(chaves):
     sys.stdin.reconfigure(encoding="utf-8")
     sys.stdout.reconfigure(encoding="utf-8")
     vistos, ok, barr, rev = set(), [], [], []
+    pares = carregar_pares()
     for linha in sys.stdin:
         p = [x.strip() for x in linha.strip().split("|")]
         if len(p) < 2 or not p[0]:
             continue
         o, e, d = p[0], p[1], (p[2] if len(p) > 2 else "")
-        res, info = classificar(e, o, d, chaves)
+        res, info = classificar(e, o, d, chaves, pares)
         if res == "barrado":
             barr.append((o, e, info))
         elif res == "revisar":
@@ -202,6 +313,9 @@ def filtrar_empresas(chaves):
     print(f"QUASE-DUPLICADOS para revisar ({len(rev)}) - não busque pessoas sem confirmar:")
     for o, e, b in rev:
         print(f"  {o} | {e}  ~  já entregue/bloqueada: {b}")
+    if rev:
+        registrar_quase([(o, e, b, o) for o, e, b in rev])
+        print("  Se forem empresas diferentes: python _ferramentas/filtrar_bloqueados.py --aprovar <org_id>,<org_id>")
     print("ORG_IDS=" + ",".join(o for o, _, _ in ok))
 
 
@@ -218,7 +332,11 @@ def main():
             for i in ids:
                 if i not in antigos:
                     f.write(i + "\n")
-        print(f"{len(ids)} ID(s) liberados em aprovados.txt")
+        # Memoriza o par (candidata x bloqueada parecida) para não voltar a aparecer como quase-duplicado.
+        quase = ler_quase()
+        n_pares = gravar_pares([quase[i] for i in ids if i in quase])
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(f"{len(ids)} ID(s) liberados em aprovados.txt; {n_pares} par(es) novo(s) em pares_liberados.csv")
         return
     chaves = carregar_chaves()
     if args[0] == "--empresas":
@@ -239,13 +357,16 @@ def main():
             entrada.extend(pessoas_de_arquivo(a))
 
     vistos, aprovados, barrados, revisar = set(), [], [], []
+    pares = carregar_pares()
+    orgs_rev = {}
     for pid, empresa, cargo, tel, org_id, dom in entrada:
-        res, info = classificar(empresa, org_id, dom, chaves)
+        res, info = classificar(empresa, org_id, dom, chaves, pares)
         if res == "barrado":
             barrados.append((pid, empresa, info))
             continue
         if res == "revisar":
             revisar.append((pid, empresa, info))
+            orgs_rev[pid] = org_id
             continue
         ks = {("n", norm(empresa))} | ({("o", org_id)} if org_id else set()) \
             | ({("d", norm_dom(dom))} if norm_dom(dom) else set())
@@ -274,11 +395,7 @@ def main():
     for pid, empresa, par in revisar:
         print(f"  {pid} | {empresa}  ~  já entregue/bloqueada: {par}")
     if revisar:
-        arq = os.path.join(RAIZ, "_ferramentas", "rascunho", "quase_duplicados.txt")
-        os.makedirs(os.path.dirname(arq), exist_ok=True)
-        with open(arq, "a", encoding="utf-8") as f:
-            for pid, empresa, par in revisar:
-                f.write(f"{pid} | {empresa} ~ {par}\n")
+        registrar_quase([(pid, empresa, par, orgs_rev.get(pid, "")) for pid, empresa, par in revisar])
         print("  Se forem empresas diferentes: python _ferramentas/filtrar_bloqueados.py --aprovar <id>,<id>")
 
 

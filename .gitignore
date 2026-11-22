@@ -3,4 +3,6 @@ _ferramentas/rascunho/
 _ferramentas/aprovados.txt
 
 !_ferramentas/cargos_regras.csv
+!_ferramentas/nichos.csv
+!_ferramentas/pares_liberados.csv
 _ferramentas/__pycache__/

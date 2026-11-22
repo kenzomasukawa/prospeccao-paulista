@@ -14,7 +14,9 @@ Regras impostas aqui (CLAUDE.md):
   - duplicidade por Org ID, domínio e nome normalizado (mesma regra do filtrar_bloqueados.py);
   - saldo tem que ser um número real (nunca N/D);
   - se sobrar mais lead que o pedido, para e avisa (use --cortar só se o usuário mandar descartar o excesso);
-  - nada é gravado se alguma validação falhar.
+  - nada é gravado se alguma validação falhar;
+  - antes de gravar (nunca em --simular), backup automático do mestre e do ledger em
+    rascunho/backup/<nome>.AAAA-MM-DD_HHMM.csv (mantém os 10 mais recentes de cada).
 """
 import csv
 import datetime
@@ -29,6 +31,8 @@ RAIZ = os.path.dirname(AQUI)
 RASC = os.path.join(AQUI, "rascunho")
 MESTRE = os.path.join(RAIZ, "_global_empresas_bloqueadas.csv")
 LEDGER = os.path.join(RAIZ, "_global_creditos_gastos.csv")
+BACKUP = os.path.join(RASC, "backup")
+MANTER_BACKUPS = 10
 sys.path.insert(0, AQUI)
 import cargos  # noqa: E402
 import filtrar_bloqueados as fb  # noqa: E402
@@ -50,6 +54,31 @@ def sair(msg):
     sys.stdout.reconfigure(encoding="utf-8")
     print("ERRO:", msg)
     sys.exit(1)
+
+
+def backup_automatico(agora):
+    """Copia mestre e ledger para BACKUP/<nome>.AAAA-MM-DD_HHMM.csv e mantém só os MANTER_BACKUPS
+    mais recentes de cada. Backups manuais (ex.: *.pre_orgid.csv) não entram na rotação."""
+    import shutil
+    os.makedirs(BACKUP, exist_ok=True)
+    carimbo = agora.strftime("%Y-%m-%d_%H%M")
+    padrao = re.compile(r"^\d{4}-\d{2}-\d{2}_\d{4}(-\d+)?$")
+    for orig in (MESTRE, LEDGER):
+        if not os.path.exists(orig):
+            continue
+        base = os.path.splitext(os.path.basename(orig))[0]
+        destino = os.path.join(BACKUP, f"{base}.{carimbo}.csv")
+        k = 2
+        while os.path.exists(destino):  # dois fechamentos no mesmo minuto não se sobrescrevem
+            destino = os.path.join(BACKUP, f"{base}.{carimbo}-{k}.csv")
+            k += 1
+        shutil.copy2(orig, destino)
+        auto = sorted((f for f in os.listdir(BACKUP)
+                       if f.startswith(base + ".") and f.endswith(".csv")
+                       and padrao.match(f[len(base) + 1:-4])),
+                      key=lambda f: f[len(base) + 1:-4])
+        for velho in auto[:-MANTER_BACKUPS]:
+            os.remove(os.path.join(BACKUP, velho))
 
 
 def cmd_add(disp, flags):
@@ -142,6 +171,7 @@ def cmd_fechar(args, flags):
         print(f"SIMULAÇÃO: gravaria {len(saida)} leads em {arq} (pedidos: {pedidos}); nada foi escrito.")
         return
 
+    backup_automatico(agora)
     with open(arq, "w", encoding="utf-8-sig", newline="") as f:
         w = csv.writer(f, delimiter=";", lineterminator="\r\n")
         w.writerow(["Empresa", "Domínio", "Cidade", "Nicho", "Responsável", "Nome do contato",
