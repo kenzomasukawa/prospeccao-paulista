@@ -54,12 +54,13 @@ O usuário informa: **nome da pessoa** (uma das pastas de nicho) + **quantidade*
 - Região: estritamente as 4 cidades — Ribeirão Preto, Araraquara, São Carlos, Campinas (sem municípios vizinhos/região metropolitana). **A cidade vale pela localização do contato (decisor), usando `person_locations` na busca. A sede da empresa NÃO precisa estar na cidade** — não descartar lead só porque o CNPJ/sede fica em outro município. (Exceções de cidade pedidas pelo usuário em disparos específicos, ex.: Consultor D inclui Barretos e São Paulo capital; Consultor K inclui Uberaba e Uberlândia; Consultor A inclui Uberlândia, valem só para aquela pessoa.)
 - Porte: 1-500 funcionários.
 - Cargos: CEO, CFO, Fundador/Founder, Dono/Owner, Diretores, Sócios.
-- Ferramentas permitidas, nesta ordem:
-  1. `apollo_mixed_companies_search` — localizar empresas por região + porte + nicho (keywords/NAICS/SIC).
-  2. `apollo_mixed_people_api_search` — localizar decisores por cargo dentro dessas empresas.
-  3. **Filtrar contra bloqueados ANTES de revelar telefone**: ler o `_global_empresas_bloqueadas.csv`, extrair as empresas com `Status = Ativo` e descartar da lista de candidatos qualquer pessoa cuja empresa já esteja bloqueada. **Esse filtro tem que rodar antes do passo 4** — nunca revelar telefone de uma empresa que já vai ser descartada por duplicidade, senão gasta crédito à toa (mesmo erro da regra de validar porte/cargo antes do reveal, aplicado agora à duplicidade).
-  4. `apollo_people_match` / `apollo_people_bulk_match` com `reveal_phone_number=true` e **`run_waterfall_phone=false`** (nunca ativar) — revelar telefone, só para quem passou o filtro do passo 3.
-  5. `apollo_webhook_result_show` — buscar o resultado assíncrono do reveal.
+- Ferramentas permitidas, nesta ordem (a busca de empresas vem **antes** da de pessoas, para que cada decisor chegue com o `organization_id` conhecido):
+  1. `apollo_organizations_lookup` (**gratuito**) — localizar empresas por porte + nicho (prefira códigos `organization_sic_codes` / `organization_naics_codes` a palavras-chave, que trazem muito ruído; NAICS aceita no máximo 5 dígitos). Devolve `id` (organization_id) e `domain` (pode vir vazio). Filtra pela **sede** da empresa, então serve só para descobrir empresas; a cidade que vale continua sendo a do decisor (passo 3). Evitar `apollo_mixed_companies_search`, que custa 1 crédito por chamada, a menos que o usuário peça.
+  2. **Filtrar as empresas contra bloqueados, sem custo, antes de buscar pessoas**: `printf 'org_id|empresa|dominio\n' | python _ferramentas/filtrar_bloqueados.py --empresas`. O script compara com o `_global_empresas_bloqueadas.csv` (`Status = Ativo`) por (a) Org ID, (b) domínio normalizado, (c) nome normalizado, e devolve `ORG_IDS=...` só com as aprovadas. Antes disso, **o Sonnet descarta as empresas que não são do nicho** (o lookup traz escolas, revistas, advogados etc.). Quase-duplicados só seguem depois de confirmados pelo usuário.
+  3. `apollo_mixed_people_api_search` com `organization_ids=[ORG_IDS aprovados]` + `person_locations` (as 4 cidades) + cargos — localizar decisores dentro dessas empresas. O filtro de seniority do Apollo é frouxo (vêm "HR Business Partner" etc.): sempre classificar o cargo com `cargos.py`.
+  4. **Segunda barreira, por pessoa, ANTES de revelar telefone**: `python _ferramentas/filtrar_bloqueados.py <busca.json>` (ou `--manual` com linhas `id|empresa|org_id|dominio`). Mantém uma pessoa por empresa e grava os IDs aprovados em `aprovados.txt`. **Esse filtro tem que rodar antes do passo 5** — nunca revelar telefone de uma empresa que já vai ser descartada por duplicidade, senão gasta crédito à toa.
+  5. `apollo_people_match` / `apollo_people_bulk_match` com `reveal_phone_number=true` e **`run_waterfall_phone=false`** (nunca ativar; a conta tem Waterfall habilitado e a ferramenta o sugere como padrão — ignorar) — revelar telefone, só para quem passou o filtro do passo 4.
+  6. `apollo_webhook_result_show` — buscar o resultado assíncrono do reveal.
 - **Nunca** usar ferramentas `apollo_agent_*` (AI Research) nem ativar Waterfall em nenhuma etapa.
 
 ### Seleção de telefone
@@ -69,7 +70,7 @@ O usuário informa: **nome da pessoa** (uma das pastas de nicho) + **quantidade*
 
 ### Regra de nunca repetir (bloqueio)
 - Bloqueio por **empresa** (não só por contato individual), **global** entre todas as pastas de nicho.
-- Chave de identificação: domínio do site (`primary_domain`); se não houver domínio, usar o **nome normalizado da própria empresa como valor da coluna `Domínio`** no mestre global (ex: `cooperativa-exemplo-regional`, não o texto literal `(sem domínio)`). Usar um placeholder fixo faria duas empresas diferentes sem site colidirem na mesma chave e uma delas sumir incorretamente da checagem de duplicidade.
+- Chave de identificação, em ordem de prioridade: **Org ID** (`organization_id` do Apollo, estável, nunca varia com grafia), depois **domínio do site** (`primary_domain`), depois o nome normalizado. O Org ID é gravado a partir de agora; as linhas antigas do mestre têm `Org ID` vazio e seguem protegidas por domínio e nome. Se não houver domínio, usar o **nome normalizado da própria empresa como valor da coluna `Domínio`** no mestre global (ex: `cooperativa-exemplo-regional`, não o texto literal `(sem domínio)`). Usar um placeholder fixo faria duas empresas diferentes sem site colidirem na mesma chave e uma delas sumir incorretamente da checagem de duplicidade.
 - Uma empresa só é bloqueada quando um telefone é efetivamente entregue para um decisor (DNC incluso conta como entregue). Se a busca não revelar telefone nenhum, a empresa **não** é bloqueada e fica disponível para tentativas futuras.
 - O bloqueio é permanente por padrão. Só é desfeito se o usuário pedir explicitamente, citando o nome ou domínio da empresa — a reativação atualiza o `Status` para `Liberado` no mestre global e vale para todas as pastas.
 
@@ -78,7 +79,7 @@ Gerar os CSVs com BOM UTF-8 e separador `;` (ponto-e-vírgula) — não `,` — 
 
 A coluna `Telefone` deve ser escrita no formato `'+5519900000000` (apóstrofo + número, texto puro, sem fórmula) em vez do número puro — caso contrário o Excel interpreta o `+` como início de fórmula/número e converte para notação científica, corrompendo o telefone. **Não usar o formato `="+55..."` (fórmula entre aspas)**: embora também evite a notação científica, armazenar o telefone como fórmula quebra copiar-e-colar para quem for ligar (no Excel desktop e principalmente no celular, o pessoal não conseguia copiar o número limpo — vinha a fórmula/aspas literais ou a célula não copiava bem). O prefixo `'` é a convenção nativa do Excel para forçar texto: ele oculta o apóstrofo na exibição e deixa o número pronto para copiar, sem aspas internas e sem necessitar do escaping duplo de aspas no CSV.
 - **Mestre global**, na raiz do projeto: `_global_empresas_bloqueadas.csv`
-  Colunas: `Empresa, Domínio, Nicho, Responsável, Data, Status` (Status = `Ativo` ou `Liberado`). Atualizado a cada disparo, de qualquer pasta.
+  Colunas: `Empresa, Domínio, Org ID, Nicho, Responsável, Data, Status` (Status = `Ativo` ou `Liberado`). Atualizado a cada disparo, de qualquer pasta. Backup anterior à coluna `Org ID` em `_ferramentas/rascunho/backup/` (o mestre não está no git: `*.csv` é ignorado).
 - **Arquivo do disparo**, dentro da pasta da pessoa correspondente, nomeado com data/hora (ex: `2026-11-03_1430_40leads.csv`):
   Colunas: `Empresa, Domínio, Cidade, Nicho, Responsável, Nome do contato, Cargo, Telefone, DNC, Data`.
 - **Um único arquivo por consultor por disparo**: ao fechar o disparo, juntar todos os CSVs parciais (lotes) numa só planilha com exatamente o N pedido (ex.: 30 leads), apagando os parciais. Nunca deixar vários arquivos do mesmo disparo na pasta.
@@ -97,9 +98,8 @@ Para não gastar tokens do modelo principal (Sonnet) com trabalho puramente mec�
 O trabalho mecânico vai para subagentes Haiku 4.5, em **no máximo duas chamadas por disparo** (não uma por etapa — mais chamadas de agente somam overhead de contexto sem ganho real). A duplicidade é a única etapa que precisa rodar antes do reveal (ver Ferramentas permitidas acima), por isso ela vira uma chamada separada das demais:
 
 **Chamada 1 — antes do reveal (pré-filtro de duplicidade):**
-- Recebe do Sonnet a lista de candidatos já filtrados por nicho/cargo/região.
-- Lê o `_global_empresas_bloqueadas.csv`, extrai as empresas com `Status = Ativo` (bloqueadas) e filtra os resultados do Apollo contra essa lista (a API não tem filtro nativo de exclusão por empresa/domínio — a filtragem é client-side, paginando `page`/`per_page` até 100 por página).
-- Devolve ao Sonnet só os candidatos que sobraram — é essa lista que vai para o reveal de telefone.
+- Recebe do Sonnet a lista de **empresas** do lookup já filtradas por nicho (`org_id|empresa|dominio`) e roda `filtrar_bloqueados.py --empresas` (a API não tem filtro nativo de exclusão por empresa/domínio — a filtragem é client-side, pelo script).
+- Devolve ao Sonnet os `ORG_IDS` aprovados e os quase-duplicados para revisão. Depois que o Sonnet busca as pessoas com `organization_ids` e classifica os cargos, roda `filtrar_bloqueados.py` no resultado da busca de pessoas (segunda barreira, grava o `aprovados.txt`) — é essa lista que vai para o reveal de telefone.
 
 **Chamada 2 — depois do reveal (seleção + escrita):**
 1. **Seleção de telefone**: aplicar a regra fixa de prioridade (celular/mobile > corporativo/work > outro tipo) e marcar a coluna `DNC` (Sim/Não) direto do campo `dnc_status`.
@@ -123,7 +123,7 @@ Para a regra "filtrar bloqueados ANTES de revelar telefone" não depender de mem
 - Se o resultado da busca vier direto na tela (não salvo em arquivo), refazer a busca (é grátis) até ele ser salvo, ou usar `--manual` com linhas `id|empresa`. **Nunca escolher candidatos "de cabeça".**
 - Reveal só de pessoas com telefone provável **e** empresa/cidade/porte conferidos. Números fora do Brasil (DDI diferente de +55) não entram na planilha e a empresa não é bloqueada.
 - **Quase-duplicados**: o filtro normaliza o nome (sem acento, sem Ltda/S/A/ME) e, se o nome for parecido mas não igual a uma empresa já bloqueada/entregue (ex.: "Cooperativa Exemplo" × "Cooperativa Exemplo Regional Federação"), **não aprova nem barra**: lista em "QUASE-DUPLICADOS" (e em `_ferramentas/rascunho/quase_duplicados.txt`). Mostrar ao usuário; se ele disser que são empresas diferentes, liberar com `python _ferramentas/filtrar_bloqueados.py --aprovar <id>,<id>`. Nunca revelar telefone de quase-duplicado sem essa confirmação.
-- Limite conhecido: a busca de pessoas não traz o domínio, então o filtro prévio é por nome da empresa; o `write` ainda confere por domínio na gravação como segunda barreira.
+- Limite conhecido: a busca de pessoas não traz `organization_id` nem domínio. Por isso a checagem forte é feita **antes**, sobre as empresas (passo 2, `--empresas`), e a busca de pessoas é restrita a `organization_ids` já aprovados. As linhas antigas do mestre não têm Org ID (protegidas só por domínio e nome); o `fechar` confere de novo por Org ID, domínio e nome na gravação.
 
 ### Tabela de cargos (julgamento consistente)
 Antes do reveal, classificar o cargo com `python _ferramentas/cargos.py "<cargo>"` (ou `--arquivo <csv>`). Regras em `_ferramentas/cargos_regras.csv` (primeira que casar vale):
@@ -134,9 +134,8 @@ Antes do reveal, classificar o cargo com `python _ferramentas/cargos.py "<cargo>
 
 ### Script único da parte mecânica (`disparo.py`)
 Substitui `addm.py` + `write.py` (que ficam só como legado). O Claude continua fazendo a busca no Apollo, o reveal e o julgamento de nicho/cargo; o resto é do script:
-- Acumular leads de cada lote: `printf 'id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC]
-' | python _ferramentas/disparo.py add <disparo>`. Recusa telefone fora do +55 e cargo `NUNCA`; cargo `PERGUNTA`/`TALVEZ` só entra com `--cargos-ok` (depois de confirmado com o usuário).
-- Fechar: `python _ferramentas/disparo.py fechar <disparo> <Responsável> "<Nicho>" "<Pasta>" <pedidos> <lotes> <créditos> <saldo>`. Valida tudo antes de gravar e então escreve os 3 CSVs (planilha única do disparo, mestre, ledger). Recusa `saldo` que não seja número (usar o valor real de `apollo_usage_stats_credit_usage_stats`), para se sobrar mais lead que o pedido (perguntar ao usuário; `--cortar` descarta o excesso) e confere duplicidade por domínio e por nome normalizado. `--simular` mostra o que seria gravado sem escrever nada.
+- Acumular leads de cada lote: `printf 'id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC[|OrgID]]\n' | python _ferramentas/disparo.py add <disparo>` (DNC vazio vira "Não"; **sempre passar o OrgID**, senão a empresa entra no mestre sem ele; evitar `|` no nome da empresa). Recusa telefone fora do +55 e cargo `NUNCA`; cargo `PERGUNTA`/`TALVEZ` só entra com `--cargos-ok` (depois de confirmado com o usuário).
+- Fechar: `python _ferramentas/disparo.py fechar <disparo> <Responsável> "<Nicho>" "<Pasta>" <pedidos> <lotes> <créditos> <saldo>`. Valida tudo antes de gravar e então escreve os 3 CSVs (planilha única do disparo, mestre, ledger). Recusa `saldo` que não seja número (usar o valor real de `apollo_usage_stats_credit_usage_stats`), para se sobrar mais lead que o pedido (perguntar ao usuário; `--cortar` descarta o excesso) e confere duplicidade por Org ID, domínio e nome normalizado (não detecta quase-duplicado: isso é do `filtrar_bloqueados.py`). `--simular` mostra o que seria gravado sem escrever nada.
 
 ### Registro de tentativas (diagnóstico de crédito)
 Depois de cada reveal, registrar o resultado de **cada** pessoa tentada (inclusive as que vieram sem telefone, fora do Brasil ou foram descartadas):

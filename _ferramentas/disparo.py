@@ -2,7 +2,8 @@
 """Parte mecânica do disparo (substitui addm.py + write.py).
 
   add    <disparo>            lê linhas do stdin e acumula no rascunho do disparo:
-                              id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC]
+                              id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC[|OrgID]]
+                              (DNC vazio = "Não"; OrgID = organization_id do Apollo, opcional)
   fechar <disparo> <Responsável> <Nicho> <Pasta> <pedidos> <lotes> <créditos> <saldo> [--simular] [--cortar]
                               valida e escreve os 3 CSVs (planilha do disparo, mestre de bloqueadas, ledger)
 
@@ -10,7 +11,7 @@ Regras impostas aqui (CLAUDE.md):
   - telefone só +55 (fora do Brasil não entra e a empresa não é bloqueada);
   - cargo classificado por cargos.py: ENTRA passa; NUNCA é recusado; PERGUNTA/TALVEZ só com
     confirmação do usuário (flag --cargos-ok no `add`);
-  - duplicidade por domínio e por nome normalizado (mesma regra do filtrar_bloqueados.py);
+  - duplicidade por Org ID, domínio e nome normalizado (mesma regra do filtrar_bloqueados.py);
   - saldo tem que ser um número real (nunca N/D);
   - se sobrar mais lead que o pedido, para e avisa (use --cortar só se o usuário mandar descartar o excesso);
   - nada é gravado se alguma validação falhar.
@@ -68,7 +69,8 @@ def cmd_add(disp, flags):
         if len(p) < 8:
             sair(f"linha incompleta: {linha}")
         i, e, d, c, n, cg, t, emp = p[:8]
-        dnc = p[8] if len(p) > 8 else "Não"
+        dnc = (p[8].strip() if len(p) > 8 else "") or "Não"
+        org = p[9].strip() if len(p) > 9 else ""
         if i in ja:
             continue
         if not t.startswith("+55"):
@@ -78,7 +80,8 @@ def cmd_add(disp, flags):
         if dec == "NUNCA" or (dec != "ENTRA" and "--cargos-ok" not in flags):
             recusados.append((e, f"cargo {dec}: {cg}"))
             continue
-        dados.append(dict(id=i, empresa=e, dominio=d, cidade=c, nome=n, cargo=cg, tel=t, dnc=dnc, emp=int(emp)))
+        dados.append(dict(id=i, empresa=e, dominio=d, cidade=c, nome=n, cargo=cg, tel=t, dnc=dnc, emp=int(emp),
+                          org=org))
         ja.add(i)
     with open(fn, "w", encoding="utf-8") as f:
         json.dump(dados, f, ensure_ascii=False, indent=1)
@@ -101,19 +104,26 @@ def cmd_fechar(args, flags):
         sair(f"pasta '{pasta}' não existe")
     dados = json.load(open(os.path.join(RASC, disp + ".json"), encoding="utf-8"))
 
-    rows = list(csv.DictReader(open(MESTRE, encoding="utf-8-sig"), delimiter=";"))
-    dom_bloq = {r["Domínio"].strip().lower() for r in rows if r["Status"].strip() == "Ativo"}
-    nomes_bloq, _ = fb.carregar_bloqueados()
+    with open(MESTRE, encoding="utf-8-sig", newline="") as f:
+        campos = next(csv.reader(f, delimiter=";"))
+    if "Org ID" not in campos:
+        sair("mestre sem a coluna 'Org ID' (rode a migração antes).")
+    nomes_bloq, dom_bloq, org_bloq, _ = fb.carregar_chaves()
 
-    saida, vistos, descartados = [], set(), []
+    saida, vistos, vistos_org, descartados = [], set(), set(), []
     for x in dados:
-        dom = (x["dominio"] or "").strip().lower() or slug(x["empresa"])
+        dom = fb.norm_dom(x["dominio"]) or slug(x["empresa"])
+        org = (x.get("org") or "").strip()
         n = fb.norm(x["empresa"])
-        if dom in dom_bloq or n in nomes_bloq or dom in vistos:
+        if (org and (org in org_bloq or org in vistos_org)) or dom in dom_bloq or n in nomes_bloq \
+                or dom in vistos:
             descartados.append(x["empresa"])
             continue
         vistos.add(dom)
+        if org:
+            vistos_org.add(org)
         x["dom"] = dom
+        x["org"] = org
         saida.append(x)
 
     if len(saida) > pedidos:
@@ -141,9 +151,10 @@ def cmd_fechar(args, flags):
             w.writerow([x["empresa"], x["dom"], cidade, nicho, resp, x["nome"], x["cargo"],
                         "'" + x["tel"], x["dnc"], dia])
     with open(MESTRE, "a", encoding="utf-8", newline="") as f:
-        w = csv.writer(f, delimiter=";", lineterminator="\r\n")
+        w = csv.DictWriter(f, fieldnames=campos, delimiter=";", lineterminator="\r\n")
         for x in saida:
-            w.writerow([x["empresa"], x["dom"], nicho, resp, dia, "Ativo"])
+            w.writerow({"Empresa": x["empresa"], "Domínio": x["dom"], "Org ID": x["org"], "Nicho": nicho,
+                        "Responsável": resp, "Data": dia, "Status": "Ativo"})
     with open(LEDGER, "a", encoding="utf-8", newline="") as f:
         w = csv.writer(f, delimiter=";", lineterminator="\r\n")
         w.writerow([dia, resp, nicho, pedidos, len(saida), lotes, cred, saldo])

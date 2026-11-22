@@ -27,7 +27,7 @@ with open(fn,'w',encoding='utf-8-sig',newline='') as f:
         w.writerow([x['empresa'],x['dom'],x['cidade'].replace('Ribeirao Preto','Ribeirão Preto').replace('Sao Carlos','São Carlos'),nicho,resp,x['nome'],x['cargo'],"'"+x['tel'],x['dnc'],d])
 with open(mf,'a',encoding='utf-8',newline='') as f:
     w=csv.writer(f,delimiter=';',lineterminator='\r\n')
-    for x in out: w.writerow([x['empresa'],x['dom'],nicho,resp,d,'Ativo'])
+    for x in out: w.writerow([x['empresa'],x['dom'],x.get('org',''),nicho,resp,d,'Ativo'])  # Org ID depois de Domínio
 with open(root+'_global_creditos_gastos.csv','a',encoding='utf-8',newline='') as f:
     w=csv.writer(f,delimiter=';',lineterminator='\r\n')
     w.writerow([d,resp,nicho,pedidos,len(out),lotes,cred,saldo])
