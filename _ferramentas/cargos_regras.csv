@@ -8,5 +8,6 @@ diretor|diretora|director|diretoria;ENTRA;Diretor de qualquer diretoria
 presidente|president;ENTRA;Presidência
 superintendente|managing director;ENTRA;Equivale a diretor executivo
 coordenador|supervisor;TALVEZ;Reserva: só usar se a empresa não tiver nenhum contato ENTRA; confirmar com o usuário antes do reveal
+gerente geral|general manager|(?<![a-z])head(?![a-z]);ENTRA;Confirmado pelo usuário em 2026-11-24: gerente geral e head equivalem a diretor
 gerente|manager|head|gestor|responsavel|conselh|board member|administrador;PERGUNTA;Ambíguo: só entra se o usuário confirmar equivalência a diretor/sócio
 
