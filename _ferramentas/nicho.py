@@ -41,7 +41,11 @@ import unicodedata
 
 CIDADES_BASE = ["Ribeirão Preto", "Araraquara", "São Carlos", "Campinas"]
 PORTE = ["1,10", "11,50", "51,200", "201,500"]
-ARQ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "nichos.csv")
+_AQUI = os.path.dirname(os.path.abspath(__file__))
+# nichos.csv (real, local) tem prioridade; num clone novo cai para a versão de exemplo.
+ARQ = os.path.join(_AQUI, "nichos.csv")
+if not os.path.exists(ARQ):
+    ARQ = os.path.join(_AQUI, "nichos.example.csv")
 
 
 def norm(s):

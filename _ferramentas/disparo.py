@@ -27,8 +27,9 @@ import sys
 import unicodedata
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-RAIZ = os.path.dirname(AQUI)
-RASC = os.path.join(AQUI, "rascunho")
+# PROSPECCAO_RAIZ permite apontar para outra raiz (ex.: a pasta exemplo/, usada na demo e nos testes).
+RAIZ = os.environ.get("PROSPECCAO_RAIZ") or os.path.dirname(AQUI)
+RASC = os.path.join(RAIZ, "_ferramentas", "rascunho")
 MESTRE = os.path.join(RAIZ, "_global_empresas_bloqueadas.csv")
 LEDGER = os.path.join(RAIZ, "_global_creditos_gastos.csv")
 BACKUP = os.path.join(RASC, "backup")

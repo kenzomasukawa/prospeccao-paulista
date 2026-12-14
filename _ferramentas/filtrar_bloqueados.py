@@ -39,7 +39,8 @@ import re
 import sys
 import unicodedata
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# PROSPECCAO_RAIZ permite apontar para outra raiz (ex.: a pasta exemplo/, usada na demo e nos testes).
+RAIZ = os.environ.get("PROSPECCAO_RAIZ") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MESTRE = os.path.join(RAIZ, "_global_empresas_bloqueadas.csv")
 APROVADOS = os.path.join(RAIZ, "_ferramentas", "aprovados.txt")
 PARES = None   # None = <RAIZ>/_ferramentas/pares_liberados.csv (resolvido na hora, segue RAIZ)

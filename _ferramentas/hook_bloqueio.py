@@ -15,7 +15,7 @@ import json
 import os
 import sys
 
-RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+RAIZ = os.environ.get("PROSPECCAO_RAIZ") or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APROVADOS = os.path.join(RAIZ, "_ferramentas", "aprovados.txt")
 
 

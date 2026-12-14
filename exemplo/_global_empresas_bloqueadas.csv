@@ -1,0 +1,5 @@
+﻿Empresa;Domínio;Org ID;Nicho;Responsável;Data;Status
+Construtora Alfa Ltda;alfaconstrutora.example;org-alfa-001;Construção Civil;Consultor A;2026-01-10;Ativo
+Beta Engenharia;betaeng.example;org-beta-002;Construção Civil;Consultor A;2026-01-10;Ativo
+Gama Incorporadora;;;Construção Civil;Consultor A;2026-01-12;Ativo
+Delta Obras;deltaobras.example;org-delta-004;Construção Civil;Consultor A;2026-01-12;Liberado

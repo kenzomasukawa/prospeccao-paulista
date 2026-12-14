@@ -1,6 +1,6 @@
 *.csv
 _ferramentas/rascunho/
-_ferramentas/aprovados.txt
+**/aprovados.txt
 _ferramentas/__pycache__/
 .pytest_cache/
 
@@ -9,4 +9,4 @@ _ferramentas/__pycache__/
 !_ferramentas/cargos_regras.csv
 !_ferramentas/nichos.example.csv
 !_ferramentas/pares_liberados.example.csv
-!exemplo/*.csv
+!exemplo/**/*.csv
