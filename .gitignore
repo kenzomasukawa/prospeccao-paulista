@@ -1,7 +1,7 @@
 *.csv
 _ferramentas/rascunho/
 **/aprovados.txt
-_ferramentas/__pycache__/
+__pycache__/
 .pytest_cache/
 
 # Dados reais ficam locais (nomes de consultores, IDs/empresas reais):

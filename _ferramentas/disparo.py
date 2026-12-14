@@ -132,7 +132,8 @@ def cmd_fechar(args, flags):
     pasta_dir = os.path.join(RAIZ, pasta)
     if not os.path.isdir(pasta_dir):
         sair(f"pasta '{pasta}' não existe")
-    dados = json.load(open(os.path.join(RASC, disp + ".json"), encoding="utf-8"))
+    with open(os.path.join(RASC, disp + ".json"), encoding="utf-8") as f:
+        dados = json.load(f)
 
     with open(MESTRE, encoding="utf-8-sig", newline="") as f:
         campos = next(csv.reader(f, delimiter=";"))
