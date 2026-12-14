@@ -1,8 +1,12 @@
 *.csv
 _ferramentas/rascunho/
 _ferramentas/aprovados.txt
-
-!_ferramentas/cargos_regras.csv
-!_ferramentas/nichos.csv
-!_ferramentas/pares_liberados.csv
 _ferramentas/__pycache__/
+.pytest_cache/
+
+# Dados reais ficam locais (nomes de consultores, IDs/empresas reais):
+# o repositório traz apenas as versões *.example.csv.
+!_ferramentas/cargos_regras.csv
+!_ferramentas/nichos.example.csv
+!_ferramentas/pares_liberados.example.csv
+!exemplo/*.csv

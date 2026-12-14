@@ -1,9 +1,9 @@
-# Agente de Prospecção — PROSPECÇÃO PAULISTA
+# Agente de Prospecção de Leads
 
 > **Sempre ler este arquivo antes de iniciar qualquer tarefa de prospecção de leads.**
 
 ## Objetivo
-Prospectar leads (empresas + contatos de tomadores de decisão) para a região da Paulista Jr., cobrindo os seguintes municípios/regiões:
+Prospectar leads (empresas + contatos de tomadores de decisão) para uma empresa júnior de consultoria (Paulista Jr.), cobrindo os seguintes municípios/regiões:
 - Ribeirão Preto
 - Araraquara
 - São Carlos
@@ -48,10 +48,10 @@ Um nome de contato com aparência genérica (ex: igual ou muito parecido ao nome
 ## Fluxo operacional de disparo de prospecção
 
 ### Como o disparo é pedido
-O usuário informa: **nome da pessoa** (uma das pastas de nicho) + **quantidade** de leads +, opcionalmente, um detalhe específico do nicho para aquele disparo (ex: "Migué, 40 leads, foco em máquinas agrícolas"). A pasta de destino é identificada automaticamente pelo nome da pessoa.
+O usuário informa: **nome da pessoa** (uma das pastas de nicho) + **quantidade** de leads +, opcionalmente, um detalhe específico do nicho para aquele disparo (ex: "Consultor A, 40 leads, foco em máquinas agrícolas"). A pasta de destino é identificada automaticamente pelo nome da pessoa (mapeamento em `_ferramentas/nichos.csv`).
 
 ### Filtros de busca (Apollo — sem AI Research, sem Waterfall)
-- Região: estritamente as 4 cidades — Ribeirão Preto, Araraquara, São Carlos, Campinas (sem municípios vizinhos/região metropolitana). **A cidade vale pela localização do contato (decisor), usando `person_locations` na busca. A sede da empresa NÃO precisa estar na cidade** — não descartar lead só porque o CNPJ/sede fica em outro município. (Exceções de cidade pedidas pelo usuário em disparos específicos, ex.: Consultor D inclui Barretos e São Paulo capital; Consultor K inclui Uberaba e Uberlândia; Consultor A inclui Uberlândia, valem só para aquela pessoa.)
+- Região: estritamente as 4 cidades — Ribeirão Preto, Araraquara, São Carlos, Campinas (sem municípios vizinhos/região metropolitana). **A cidade vale pela localização do contato (decisor), usando `person_locations` na busca. A sede da empresa NÃO precisa estar na cidade** — não descartar lead só porque o CNPJ/sede fica em outro município. (Exceções de cidade por consultor ficam na coluna `Cidades extras` de `_ferramentas/nichos.csv` e valem só para aquela pessoa.)
 - Porte: 1-500 funcionários.
 - Cargos: CEO, CFO, Fundador/Founder, Dono/Owner, Diretores, Sócios.
 - Ferramentas permitidas, nesta ordem (a busca de empresas vem **antes** da de pessoas, para que cada decisor chegue com o `organization_id` conhecido):
@@ -125,7 +125,7 @@ Para a regra "filtrar bloqueados ANTES de revelar telefone" não depender de mem
 - Se o resultado da busca vier direto na tela (não salvo em arquivo), refazer a busca (é grátis) até ele ser salvo, ou usar `--manual` com linhas `id|empresa`. **Nunca escolher candidatos "de cabeça".**
 - Reveal só de pessoas com telefone provável **e** empresa/cidade/porte conferidos. Números fora do Brasil (DDI diferente de +55) não entram na planilha e a empresa não é bloqueada.
 - **Quase-duplicados**: o filtro normaliza o nome (sem acento, sem Ltda/S/A/ME) e, se o nome for parecido mas não igual a uma empresa já bloqueada/entregue (ex.: "Cooperativa Exemplo" × "Cooperativa Exemplo Regional Federação"), **não aprova nem barra**: lista em "QUASE-DUPLICADOS" (e em `_ferramentas/rascunho/quase_duplicados.txt`). Mostrar ao usuário; se ele disser que são empresas diferentes, liberar com `python _ferramentas/filtrar_bloqueados.py --aprovar <id>,<id>` (vale tanto ID de pessoa quanto Org ID do `--empresas`). Nunca revelar telefone de quase-duplicado sem essa confirmação.
-- **Pares liberados (memória)**: o `--aprovar` também grava o par (empresa candidata × empresa bloqueada parecida; Org ID quando existir, senão nome normalizado) em `_ferramentas/pares_liberados.csv` (`A;B;Data`, BOM, `;`, **rastreado pelo git**). Nas execuções seguintes esse par **não volta** a aparecer em QUASE-DUPLICADOS. Outra empresa parecida (Org ID diferente) continua indo para revisão. Para desfazer uma liberação, apagar a linha do par no CSV.
+- **Pares liberados (memória)**: o `--aprovar` também grava o par (empresa candidata × empresa bloqueada parecida; Org ID quando existir, senão nome normalizado) em `_ferramentas/pares_liberados.csv` (`A;B;Data`, BOM, `;`; local, fora do git — o repo traz `pares_liberados.example.csv`). Nas execuções seguintes esse par **não volta** a aparecer em QUASE-DUPLICADOS. Outra empresa parecida (Org ID diferente) continua indo para revisão. Para desfazer uma liberação, apagar a linha do par no CSV.
 - Limite conhecido: a busca de pessoas não traz `organization_id` nem domínio. Por isso a checagem forte é feita **antes**, sobre as empresas (passo 2, `--empresas`), e a busca de pessoas é restrita a `organization_ids` já aprovados. As poucas linhas do mestre sem Org ID (ver backfill) são protegidas só por domínio e nome; o `fechar` confere de novo por Org ID, domínio e nome na gravação.
 
 ### Backfill do Org ID (linhas antigas do mestre)
@@ -143,7 +143,7 @@ Antes do reveal, classificar o cargo com `python _ferramentas/cargos.py "<cargo>
 - `PERGUNTA`: ambíguos (gerente, head, gestor, conselheiro, administrador) e qualquer cargo sem regra — **perguntar ao usuário**; ao ser decidido, adicionar uma linha nova na tabela. Nunca delegar essa decisão ao Haiku.
 
 ### Script único da parte mecânica (`disparo.py`)
-Substitui `addm.py` + `write.py` (que ficam só como legado). O Claude continua fazendo a busca no Apollo, o reveal e o julgamento de nicho/cargo; o resto é do script:
+O Claude continua fazendo a busca no Apollo, o reveal e o julgamento de nicho/cargo; o resto é do script:
 - Acumular leads de cada lote: `printf 'id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC[|OrgID]]\n' | python _ferramentas/disparo.py add <disparo>` (DNC vazio vira "Não"; **sempre passar o OrgID**, senão a empresa entra no mestre sem ele; evitar `|` no nome da empresa). Recusa telefone fora do +55 e cargo `NUNCA`; cargo `PERGUNTA`/`TALVEZ` só entra com `--cargos-ok` (depois de confirmado com o usuário).
 - Fechar: `python _ferramentas/disparo.py fechar <disparo> <Responsável> "<Nicho>" "<Pasta>" <pedidos> <lotes> <créditos> <saldo>`. Valida tudo antes de gravar e então escreve os 3 CSVs (planilha única do disparo, mestre, ledger). Recusa `saldo` que não seja número (usar o valor real de `apollo_usage_stats_credit_usage_stats`), para se sobrar mais lead que o pedido (perguntar ao usuário; `--cortar` descarta o excesso) e confere duplicidade por Org ID, domínio e nome normalizado (não detecta quase-duplicado: isso é do `filtrar_bloqueados.py`). `--simular` mostra o que seria gravado sem escrever nada. Antes de gravar de verdade, faz o **backup automático** de mestre e ledger (ver Armazenamento).
 
@@ -170,7 +170,7 @@ Ordem fixa de um disparo. Quem executa só roda o comando e lê a saída curta; 
 10. Gravar (faz backup automático antes): o mesmo comando sem `--simular` (`--cortar` só se o usuário mandar descartar o excesso).
 
 ### Tabela de nichos (`_ferramentas/nichos.csv` + `nicho.py`)
-- Os códigos SIC/NAICS de cada consultor ficam em `_ferramentas/nichos.csv` (BOM UTF-8, `;`, rastreado pelo git), já validados com `apollo_organizations_lookup` (grátis). Nunca inventar códigos na hora do disparo.
+- Os códigos SIC/NAICS de cada consultor ficam em `_ferramentas/nichos.csv` (BOM UTF-8, `;`; local, fora do git — o repo traz `nichos.example.csv` com consultores fictícios), já validados com `apollo_organizations_lookup` (grátis). Nunca inventar códigos na hora do disparo.
 - Na descoberta de empresas (passo 1 de "Comandos prontos"), rodar `python _ferramentas/nicho.py <consultor>`: imprime uma linha JSON por bloco, já com cidades (base + extras do consultor), porte 1-500 e os códigos. Rodar o lookup com **cada** linha e juntar os resultados antes do `filtrar_bloqueados.py --empresas`. Sem argumento, lista os consultores.
 - O Apollo aplica **E** entre SIC e NAICS (juntos, quase nunca voltam empresas), por isso o script nunca os junta na mesma consulta. Na célula do CSV, `,` separa códigos e `/` separa blocos (ex.: varejo / educação / serviços). SIC tem 4 dígitos; NAICS de 2 a 5 (6 é rejeitado).
 - Os códigos filtram por **sede** da empresa; a cidade que vale continua sendo a do decisor (`person_locations` na busca de pessoas).
@@ -179,7 +179,7 @@ Ordem fixa de um disparo. Quem executa só roda o comando e lê a saída curta; 
 
 ### Tudo dentro do projeto
 **Manter todos os arquivos desta operação apenas dentro da pasta do projeto** (`PROSPECÇÃO PAULISTA`). Não criar scripts, rascunhos, exports ou cópias em pastas temporárias, `AppData`, Área de Trabalho solta ou qualquer outro lugar.
-- Scripts de apoio: `_ferramentas/` (`filtrar_bloqueados.py`, `hook_bloqueio.py`, `cand.py`, `addm.py`, `write.py`, `parse2.py`, `log_tentativas.py`, `cargos.py`, `disparo.py`, `backfill_orgid.py`, `nicho.py`; dados: `nichos.csv`, `pares_liberados.csv`).
+- Scripts de apoio: `_ferramentas/` (`filtrar_bloqueados.py`, `hook_bloqueio.py`, `log_tentativas.py`, `cargos.py`, `disparo.py`, `backfill_orgid.py`, `nicho.py`; dados: `nichos.csv`, `pares_liberados.csv`, `cargos_regras.csv`).
 - Rascunhos de disparo (JSON com contatos e telefones): `_ferramentas/rascunho/` — ignorado pelo git, pois contém telefones.
 - CSVs finais: só nas pastas de nicho e na raiz (mestre e ledger), como já definido acima.
 - Ao terminar um disparo, não deixar nada fora dessa pasta. Os resultados brutos que o Apollo salva sozinho (`tool-results`) são geridos pelo Claude Code e não são criados por nós.
