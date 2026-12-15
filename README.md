@@ -5,7 +5,7 @@
 > tools and Claude Code hooks enforce the business rules mechanically: no duplicate companies
 > (cascading Org ID → domain → normalized-name key, with near-duplicate review), no credit spent before
 > the dedup filter ran, no forbidden AI/waterfall enrichment, and an auditable credit ledger.
-> Python stdlib only, 28 tests, a runnable demo with fictional data. No real leads are in this repo.
+> Python stdlib only, 29 tests, a runnable demo with fictional data. No real leads are in this repo.
 > Docs below are in Portuguese.
 
 Ferramentas e regras de um fluxo de **prospecção B2B** feito para uma empresa júnior de consultoria
@@ -72,7 +72,7 @@ Só precisa de Python 3 (biblioteca padrão). Nenhuma conta do Apollo, nenhum cr
 
 ```bash
 python exemplo/demo.py                      # fluxo completo com dados fictícios
-python -m unittest discover -s tests -v     # 28 testes (também funciona com pytest)
+python -m unittest discover -s tests -v     # 29 testes (também funciona com pytest)
 python _ferramentas/nicho.py                # lista os consultores de exemplo
 python _ferramentas/nicho.py "Consultor A"  # filtros SIC/NAICS prontos para o lookup
 ```
