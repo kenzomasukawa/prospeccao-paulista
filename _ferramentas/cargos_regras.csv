@@ -3,7 +3,7 @@ assistente|assistant|secretari|estagiari|trainee|analista|auxiliar;NUNCA;Cargo o
 (?<![a-z])(ceo|cfo|coo|cto|cmo|cio|cco|clo)(?![a-z])|chief;ENTRA;Cargo C-level
 fundador|fundadora|founder|co-?founder|cofundador|founding;ENTRA;Fundador
 (?<![a-z])(dono|dona|owner)(?![a-z])|proprietari;ENTRA;Dono
-s[oó]cio|s[oó]cia|partner;ENTRA;Sócio
+(?<![a-z])s[oó]ci(o|a|os|as)(?![a-z])|(?<![a-z])(?<!business )partner(?!ship);ENTRA;Sócio (não casa 'associate' nem 'HR Business Partner')
 diretor|diretora|director|diretoria;ENTRA;Diretor de qualquer diretoria
 presidente|president;ENTRA;Presidência
 superintendente|managing director;ENTRA;Equivale a diretor executivo

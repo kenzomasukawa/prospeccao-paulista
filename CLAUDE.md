@@ -94,7 +94,7 @@ Para não gastar tokens do modelo principal (Sonnet) com trabalho puramente mec�
 
 **Fica no Sonnet (exige julgamento):**
 - Mapear o nicho da conversa para keywords/NAICS/SIC da busca.
-- Decidir se um cargo ambíguo (ex. "Head of Growth", "Gerente Geral") equivale a Diretor/Sócio para fins do critério de contato — **nunca delegar essa classificação para Haiku**, por ser justamente o tipo de julgamento que, se errado, viola a regra de critério de contato do projeto.
+- Decidir se um cargo ambíguo (ex. "Gerente de Operações", "Gestor Comercial") equivale a Diretor/Sócio para fins do critério de contato — **nunca delegar essa classificação para Haiku**, por ser justamente o tipo de julgamento que, se errado, viola a regra de critério de contato do projeto.
 - Decidir sobre leads excedentes de um lote (perguntar ao usuário se quer incluir o excesso).
 
 O trabalho mecânico vai para subagentes Haiku 4.5, em **no máximo duas chamadas por disparo** (não uma por etapa — mais chamadas de agente somam overhead de contexto sem ganho real). A duplicidade é a única etapa que precisa rodar antes do reveal (ver Ferramentas permitidas acima), por isso ela vira uma chamada separada das demais:
@@ -107,7 +107,7 @@ O trabalho mecânico vai para subagentes Haiku 4.5, em **no máximo duas chamada
 1. **Seleção de telefone**: aplicar a regra fixa de prioridade (celular/mobile > corporativo/work > outro tipo) e marcar a coluna `DNC` (Sim/Não) direto do campo `dnc_status`.
 2. **Escrita dos 3 CSVs**: arquivo do disparo, mestre `_global_empresas_bloqueadas.csv` (usando a regra de chave de identificação acima, incluindo o nome normalizado quando não houver domínio) e ledger `_global_creditos_gastos.csv` (com o `Saldo após` real, vindo de `apollo_usage_stats_credit_usage_stats`) — nos formatos descritos em Armazenamento.
 
-O commit no git dos CSVs (disparo + mestre + ledger) é feito manualmente pelo usuário, periodicamente — **não** faz parte do fluxo automático do disparo.
+Os CSVs reais (disparo + mestre + ledger) ficam só na máquina do usuário e fora do repositório público (ver `.gitignore`); o commit de qualquer arquivo **não** faz parte do fluxo automático do disparo.
 
 ### Completar a quantidade pedida
 Se, após filtrar duplicados, faltar lead para atingir a quantidade pedida, buscar lotes extras automaticamente (páginas seguintes) até completar o número exato. **Cada lote extra deve ter exatamente o tamanho do déficit real** (quantidade que ainda falta para bater o N pedido) — nunca um lote cheio de 10 "por padrão" ou como margem preventiva. Parar após **3 lotes extras** sem conseguir completar e avisar ao usuário quantos leads foram entregues + que o filtro parece esgotado.
@@ -137,10 +137,10 @@ Feito em 2026-11-22 com `_ferramentas/backfill_orgid.py` + `apollo_organizations
 
 ### Tabela de cargos (julgamento consistente)
 Antes do reveal, classificar o cargo com `python _ferramentas/cargos.py "<cargo>"` (ou `--arquivo <csv>`). Regras em `_ferramentas/cargos_regras.csv` (primeira que casar vale):
-- `ENTRA`: C-level, fundador, dono, sócio, diretor, presidente, superintendente.
+- `ENTRA`: C-level, fundador, dono, sócio, diretor, presidente, superintendente e, por decisão do usuário (2026-11-24), gerente geral e head.
 - `NUNCA`: cargos operacionais/de apoio (assistente, analista, auxiliar etc.).
 - `TALVEZ`: coordenador e supervisor — reserva. Só considerar se a empresa não tiver nenhum contato `ENTRA`, e confirmar com o usuário antes do reveal.
-- `PERGUNTA`: ambíguos (gerente, head, gestor, conselheiro, administrador) e qualquer cargo sem regra — **perguntar ao usuário**; ao ser decidido, adicionar uma linha nova na tabela. Nunca delegar essa decisão ao Haiku.
+- `PERGUNTA`: ambíguos (gerente, gestor, conselheiro, administrador) e qualquer cargo sem regra — **perguntar ao usuário**; ao ser decidido, adicionar uma linha nova na tabela. Nunca delegar essa decisão ao Haiku.
 
 ### Script único da parte mecânica (`disparo.py`)
 O Claude continua fazendo a busca no Apollo, o reveal e o julgamento de nicho/cargo; o resto é do script:

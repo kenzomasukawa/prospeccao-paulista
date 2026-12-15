@@ -8,11 +8,16 @@ Roda os mesmos scripts de _ferramentas/ apontando PROSPECCAO_RAIZ para esta past
   3. simula o fechamento do disparo (nada é gravado).
 """
 import os
+import shutil
 import subprocess
 import sys
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 FERR = os.path.join(os.path.dirname(AQUI), "_ferramentas")
+try:
+    sys.stdout.reconfigure(encoding="utf-8")  # acentos corretos no console do Windows
+except Exception:
+    pass
 ENV = {**os.environ, "PROSPECCAO_RAIZ": AQUI, "PYTHONIOENCODING": "utf-8"}
 
 
@@ -42,10 +47,4 @@ rodar("4) Fechamento simulado (nada é gravado)", "disparo.py",
        "1", "1", "1", "997", "--simular"])
 
 # limpa o rascunho gerado pela demo
-for nome in ("rascunho", "aprovados.txt"):
-    alvo = os.path.join(AQUI, "_ferramentas", nome)
-    if os.path.isdir(alvo):
-        import shutil
-        shutil.rmtree(alvo)
-    elif os.path.exists(alvo):
-        os.remove(alvo)
+shutil.rmtree(os.path.join(AQUI, "_ferramentas"), ignore_errors=True)

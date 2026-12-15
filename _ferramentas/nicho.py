@@ -46,6 +46,8 @@ _AQUI = os.path.dirname(os.path.abspath(__file__))
 ARQ = os.path.join(_AQUI, "nichos.csv")
 if not os.path.exists(ARQ):
     ARQ = os.path.join(_AQUI, "nichos.example.csv")
+    print("AVISO: nichos.csv não encontrado; usando nichos.example.csv (consultores fictícios).",
+          file=sys.stderr)
 
 
 def norm(s):

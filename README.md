@@ -5,7 +5,7 @@
 > tools and Claude Code hooks enforce the business rules mechanically: no duplicate companies
 > (cascading Org ID → domain → normalized-name key, with near-duplicate review), no credit spent before
 > the dedup filter ran, no forbidden AI/waterfall enrichment, and an auditable credit ledger.
-> Python stdlib only, 27 tests, a runnable demo with fictional data. No real leads are in this repo.
+> Python stdlib only, 28 tests, a runnable demo with fictional data. No real leads are in this repo.
 > Docs below are in Portuguese.
 
 Ferramentas e regras de um fluxo de **prospecção B2B** feito para uma empresa júnior de consultoria
@@ -35,7 +35,7 @@ Prospecção manual tem três falhas caras:
 | **Quase-duplicado não é aprovado nem barrado: vai para revisão humana.** Quando a pessoa confirma que são empresas diferentes, o par fica gravado e não volta a ser perguntado. | Automatizar esse julgamento erraria nos dois sentidos. Perguntar uma vez e lembrar é o meio-termo. |
 | **Filtrar antes de gastar.** A descoberta de empresas usa um endpoint gratuito; o filtro de duplicidade roda sobre empresas *e* depois sobre pessoas, sempre antes do reveal pago. | O crédito só é gasto em quem vai entrar na planilha. |
 | **Tabela de cargos em CSV (`cargos_regras.csv`), primeira regra que casa vale.** Resultados: `ENTRA`, `NUNCA`, `TALVEZ`, `PERGUNTA`. | Julgamento consistente e auditável; cargo ambíguo vira pergunta, e a resposta vira uma linha nova na tabela. |
-| **`disparo.py fechar` valida tudo antes de gravar** e tem `--simular`. Recusa saldo que não seja número, para se sobrar lead além do pedido e faz backup automático antes de escrever. | Três CSVs precisam ficar consistentes (planilha, mestre de bloqueadas, ledger). Ou grava os três, ou não grava nada. |
+| **`disparo.py fechar` valida tudo antes de gravar** e tem `--simular`. Recusa saldo que não seja número, para se sobrar lead além do pedido e faz backup automático antes de escrever. | Três CSVs precisam ficar consistentes (planilha, mestre de bloqueadas, ledger). Valida tudo antes de gravar qualquer um dos três. |
 | **Ledger de créditos com saldo real.** Uma linha por disparo. | Permite auditar depois de onde veio o gasto. |
 | **Telefone gravado como `'+55...`.** | O Excel trata `+` como fórmula e converte para notação científica; a fórmula `="+55..."` quebra copiar e colar no celular. |
 
@@ -72,7 +72,7 @@ Só precisa de Python 3 (biblioteca padrão). Nenhuma conta do Apollo, nenhum cr
 
 ```bash
 python exemplo/demo.py                      # fluxo completo com dados fictícios
-python -m unittest discover -s tests -v     # 27 testes (também funciona com pytest)
+python -m unittest discover -s tests -v     # 28 testes (também funciona com pytest)
 python _ferramentas/nicho.py                # lista os consultores de exemplo
 python _ferramentas/nicho.py "Consultor A"  # filtros SIC/NAICS prontos para o lookup
 ```

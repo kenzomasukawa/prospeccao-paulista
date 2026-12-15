@@ -30,6 +30,12 @@ class TestCargos(unittest.TestCase):
         self.assertEqual(cargos.classificar("Analista Financeiro"), "NUNCA")
         self.assertEqual(cargos.classificar("Assistente de Diretoria"), "NUNCA")
 
+    def test_associate_e_business_partner_nao_sao_socio(self):
+        self.assertEqual(cargos.classificar("Associate"), "PERGUNTA")
+        self.assertEqual(cargos.classificar("HR Business Partner"), "PERGUNTA")
+        self.assertEqual(cargos.classificar("Managing Partner"), "ENTRA")
+        self.assertEqual(cargos.classificar("Sócios"), "ENTRA")
+
     def test_coordenador_e_reserva(self):
         self.assertEqual(cargos.classificar("Coordenador de Obras"), "TALVEZ")
 
@@ -82,6 +88,8 @@ class _Base(unittest.TestCase):
         self._stdout, sys.stdout = sys.stdout, io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
         fb.RAIZ, fb.MESTRE, fb._ORGS_TOTAL = self.tmp, self.mestre, None
         fb.PARES = os.path.join(self.tmp, "pares.csv")
+        fb.APROVADOS = os.path.join(self.tmp, "aprovados.txt")
+        fb.QUASE = os.path.join(self.tmp, "quase.txt")
         disparo.RAIZ, disparo.MESTRE, disparo.LEDGER = self.tmp, self.mestre, self.ledger
         disparo.RASC = os.path.join(self.tmp, "rascunho")
         disparo.BACKUP = os.path.join(disparo.RASC, "backup")
@@ -89,7 +97,7 @@ class _Base(unittest.TestCase):
     def tearDown(self):
         sys.stdout = self._stdout
         for m, d in self._salvo.items():
-            for k in ("RAIZ", "MESTRE", "LEDGER", "RASC", "BACKUP", "PARES", "_ORGS_TOTAL"):
+            for k in ("RAIZ", "MESTRE", "LEDGER", "RASC", "BACKUP", "PARES", "APROVADOS", "QUASE", "_ORGS_TOTAL"):
                 if k in d:
                     setattr(m, k, d[k])
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -196,10 +204,11 @@ class TestHookBloqueio(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def chamar(self, modo, tool_input):
+    def chamar(self, modo, tool_input, bruto=None):
         import subprocess
         r = subprocess.run([sys.executable, os.path.join(FERR, "hook_bloqueio.py"), modo],
-                           input=json.dumps({"tool_input": tool_input}), text=True, capture_output=True,
+                           input=bruto if bruto is not None else json.dumps({"tool_input": tool_input}),
+                           text=True, capture_output=True,
                            env={**os.environ, "PROSPECCAO_RAIZ": self.tmp})
         return r.returncode
 
@@ -218,6 +227,17 @@ class TestHookBloqueio(unittest.TestCase):
 
     def test_ferramentas_de_ia_do_apollo_bloqueiam(self):
         self.assertEqual(self.chamar("proibido", {}), 2)
+
+    def test_entradas_malformadas_falham_fechado(self):
+        # exit 1 (exceção) NÃO bloqueia no Claude Code; só exit 2 bloqueia.
+        casos = [{"id": 123, "reveal_phone_number": True},
+                 {"details": ["y"], "reveal_phone_number": True},
+                 {"details": {"id": "ok-1"}, "reveal_phone_number": True}]
+        for c in casos:
+            self.assertEqual(self.chamar("reveal", c), 2, c)
+        self.assertEqual(self.chamar("reveal", None, bruto="[]"), 2)
+        self.assertEqual(self.chamar("reveal", None, bruto="não é json"), 2)
+        self.assertEqual(self.chamar("reveal", None, bruto='{"tool_input": "texto"}'), 2)
 
     def test_chamada_sem_reveal_nao_e_tocada(self):
         self.assertEqual(self.chamar("reveal", {"id": "qualquer"}), 0)

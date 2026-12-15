@@ -58,10 +58,15 @@ def main():
     faltando = [i for i in ids if i not in aprovados]
     if faltando:
         negar("estes IDs não passaram pelo filtro de empresas bloqueadas: "
-              + ", ".join(faltando)
+              + ", ".join(str(i) for i in faltando)
               + ". Rode _ferramentas/filtrar_bloqueados.py (ou --manual) antes de revelar telefone.")
     sys.exit(0)
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except SystemExit:
+        raise
+    except Exception as e:  # entrada inesperada: exit 1 NÃO bloqueia no Claude Code, então nega (falha fechada)
+        negar(f"entrada inesperada ({type(e).__name__}); por segurança, bloqueada.")

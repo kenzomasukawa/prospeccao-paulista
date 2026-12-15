@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Parte mecânica do disparo (substitui addm.py + write.py).
+"""Parte mecânica do disparo .
 
   add    <disparo>            lê linhas do stdin e acumula no rascunho do disparo:
                               id|empresa|dominio|cidade|nome|cargo|telefone|funcionarios[|DNC[|OrgID]]

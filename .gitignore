@@ -1,5 +1,9 @@
 *.csv
 _ferramentas/rascunho/
+.claude/settings.local.json
+*.xlsx
+*.xls
+/* - */
 **/aprovados.txt
 __pycache__/
 .pytest_cache/
